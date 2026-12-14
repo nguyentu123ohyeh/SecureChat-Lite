@@ -1,6 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './components/Brand'
+import { registerApp, syncBadge } from './components/AppOptions'
 import { useTheme } from './hooks/useTheme'
 import { ChatLayout } from './layouts/ChatLayout'
 import { AdminPage } from './pages/AdminPage'
@@ -67,8 +68,9 @@ function App() {
 
   return session.account
     ? <ChatLayout {...theme} account={session.account}
-        onLogout={() => setSession({ status: 'ready', account: null })} />
+        onLogout={() => { syncBadge(0); setSession({ status: 'ready', account: null }) }} />
     : <LoginPage {...theme} onLogin={account => setSession({ status: 'ready', account })} />
 }
 
+void registerApp()
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

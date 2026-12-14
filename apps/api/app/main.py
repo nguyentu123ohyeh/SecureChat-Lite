@@ -18,6 +18,7 @@ from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.chat_limits import ChatBodyLimit
 from app.api.groups import router as groups_router
+from app.api.push import router as push_router
 from app.core.config import Settings
 from app.core.encryption import message_key_id
 from app.core.keyring import ProtectionError, load_keyring
@@ -25,14 +26,16 @@ from app.db.base import Base
 from app.db.session import build_engine
 from app.models.chat import GroupInfo, Message
 from app.models.attachment import Attachment
+from app.models.push import PushSubscription
 from app.services.auth import AuthTelemetry
 from app.services.realtime import ChatHub
+from app.services.push import WebPush
 from app.services.scanner import ClamAVScanner
 from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0008_message_actions'
+SCHEMA_REVISION = '0009_push_subscriptions'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -59,6 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     columns = [Message.content]
                     if schema.has_table('group_info') and 'avatar_ciphertext' in {c['name'] for c in schema.get_columns('group_info')}:
                         columns.append(GroupInfo.avatar_ciphertext)
+                    if schema.has_table('push_subscriptions'):
+                        columns.append(PushSubscription.ciphertext)
                     for prefix in (
                         value for column in columns for value in connection.scalars(
                             select(func.substr(column, 1, 39)).where(column.is_not(None)).distinct(),
@@ -92,12 +97,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ClamAVScanner(settings.clamav_socket, settings.clamav_timeout_seconds)
             if settings.attachment_scanning == 'required' else None
         )
-        app.state.chat_hub = ChatHub(app.state.session_factory)
+        app.state.web_push = None
+        push_task = None
+        if settings.push_key_file:
+            try:
+                app.state.web_push = WebPush(app.state.session_factory, settings.push_key_file, settings.web_origins[0])
+            except (OSError, ValueError):
+                stack.close()
+                engine.dispose()
+                raise ProtectionError('Invalid Web Push signing key') from None
+            push_task = asyncio.create_task(app.state.web_push.run())
+        app.state.chat_hub = ChatHub(app.state.session_factory, app.state.web_push)
         app.state.anonymous_audit = AnonymousAuditBudget()
         app.state.auth_telemetry = AuthTelemetry()
         try:
             yield
         finally:
+            if push_task:
+                push_task.cancel()
+                await asyncio.gather(push_task, return_exceptions=True)
             engine.dispose()
             app.state.auth_telemetry.flush()
             stack.close()
@@ -129,7 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.secure_cookie:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.url.path.startswith((
-            "/api/auth/", "/api/admin/", "/api/users/", "/api/conversations", "/api/groups", "/api/attachments/",
+            "/api/auth/", "/api/admin/", "/api/users/", "/api/conversations", "/api/groups", "/api/attachments/", "/api/push/",
         )):
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -154,6 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
+    app.include_router(push_router, prefix="/api")
     app.include_router(groups_router, prefix="/api")
     app.include_router(attachments_router, prefix="/api")
 

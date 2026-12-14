@@ -54,7 +54,7 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
     raise RuntimeError('Test server health check timed out')
 
 
-def run(browser: str, dist: Path) -> int:
+def run(browser: str, dist: Path, day14: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -115,6 +115,7 @@ with Session(build_engine(Settings())) as db:
         alice.post('groups', {'name': group, 'member_ids': [ids[1]]})
         with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
             fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}
+            fixture['day14'] = day14
             return subprocess.run(['node', 'tests/day13-e2e.mjs'], cwd=WEB, input=json.dumps(fixture).encode(), timeout=180).returncode
     finally:
         for worker in workers:
@@ -134,5 +135,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', choices=('chrome', 'msedge'), default='chrome')
     parser.add_argument('--dist', type=Path, default=WEB / 'dist')
+    parser.add_argument('--day14', action='store_true')
     options = parser.parse_args()
-    raise SystemExit(run(options.browser, options.dist.resolve()))
+    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14))

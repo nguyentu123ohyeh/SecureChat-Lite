@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from unicodedata import normalize
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -90,22 +91,30 @@ def not_hidden(message_id, user_id):
     ).exists()
 
 
-def visible_message(db: Session, member: ConversationMember, message_id: UUID) -> Message | None:
+def visible_message(db: Session, member: ConversationMember, message_id: UUID,
+                    *, include_recalled: bool = False) -> Message | None:
     return db.scalar(select(Message).join(Conversation, Conversation.id == Message.conversation_id).where(
-        Message.id == message_id, Message.conversation_id == member.conversation_id, Message.deleted_at.is_(None),
+        Message.id == message_id, Message.conversation_id == member.conversation_id,
+        include_recalled or Message.deleted_at.is_(None),
         not_hidden(Message.id, member.user_id),
         or_(Conversation.type == "direct", in_membership_period(Message.conversation_id, member.user_id, Message.created_at)),
     ))
 
 
-def require_visible(db: Session, member: ConversationMember, message_id: UUID) -> Message:
-    message = visible_message(db, member, message_id)
+def require_visible(db: Session, member: ConversationMember, message_id: UUID,
+                    *, include_recalled: bool = False) -> Message:
+    message = visible_message(db, member, message_id, include_recalled=include_recalled)
     if message is None:
         raise HTTPException(status_code=404, detail="Message not found")
     return message
 
 
 def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None) -> MessageResponse:
+    if message.deleted_at is not None:
+        return MessageResponse(
+            id=message.id, conversation_id=message.conversation_id, sender=Person.model_validate(sender),
+            content="", created_at=message.created_at, edited_at=None, recalled=True,
+        )
     reply = None
     if message.reply_to_id:
         member = membership(db, message.conversation_id, viewer_id or sender.id)
@@ -159,7 +168,7 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     peer_id = case((Conversation.first_user_id == actor.id, Conversation.second_user_id), else_=Conversation.first_user_id)
     member_count = active_member_count(Conversation.id)
     query = (
-        select(Conversation, mine.id, peer, GroupInfo, Message, sender, unread, member_count)
+        select(Conversation, mine.id, peer, GroupInfo, Message, sender, unread, member_count, mine.last_read_at)
         .join(mine, (mine.conversation_id == Conversation.id) & (mine.user_id == actor.id))
         .where(mine.left_at.is_(None))
         .outerjoin(peer, peer.id == peer_id)
@@ -171,17 +180,19 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     if only is not None:
         query = query.where(Conversation.id == only)
     results: list[ConversationResponse] = []
-    for conversation, membership_id, partner, group, last, author, unread_count, size in db.execute(query):
+    for conversation, membership_id, partner, group, last, author, unread_count, size, last_read in db.execute(query):
         last_message = message_response(db, last, author, actor.id) if last else None
         if group:
             results.append(GroupConversationResponse(
                 id=conversation.id, group=group_summary(group, size), membership_id=membership_id,
                 unread_count=unread_count, last_message=last_message,
+                last_read_at=last_read.replace(tzinfo=UTC) if last_read else None,
             ))
         else:
             results.append(DirectConversationResponse(
                 id=conversation.id, peer=Person.model_validate(partner),
                 unread_count=unread_count, last_message=last_message,
+                last_read_at=last_read.replace(tzinfo=UTC) if last_read else None,
             ))
     return results
 
@@ -201,14 +212,15 @@ def group_summary(group: GroupInfo, count: int) -> GroupSummary:
     return GroupSummary(id=group.conversation_id, name=group.name, avatar_url=avatar, member_count=count)
 
 
-def history(db: Session, member: ConversationMember, before: UUID | None, limit: int) -> MessagePage:
+def history_rows(db: Session, member: ConversationMember, before: UUID | None, limit: int,
+                 *, include_recalled: bool = False):
     group = db.get(Conversation, member.conversation_id).type == "group"
     query = (
         select(Message, User).join(User, User.id == Message.sender_id)
         .join(ConversationMember, ConversationMember.conversation_id == Message.conversation_id)
         .where(
             ConversationMember.id == member.id, ConversationMember.left_at.is_(None),
-            Message.deleted_at.is_(None), not_hidden(Message.id, member.user_id),
+            include_recalled or Message.deleted_at.is_(None), not_hidden(Message.id, member.user_id),
         )
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(limit + 1)
@@ -227,11 +239,30 @@ def history(db: Session, member: ConversationMember, before: UUID | None, limit:
             Message.created_at < anchor.created_at,
             (Message.created_at == anchor.created_at) & (Message.id < anchor.id),
         ))
-    rows = db.execute(query).all()
+    return db.execute(query).all()
+
+
+def history(db: Session, member: ConversationMember, before: UUID | None, limit: int,
+            *, include_recalled: bool = False) -> MessagePage:
+    rows = history_rows(db, member, before, limit, include_recalled=include_recalled)
     return MessagePage(
         items=[message_response(db, message, user, member.user_id) for message, user in reversed(rows[:limit])],
         next_before=rows[limit - 1][0].id if len(rows) > limit else None,
     )
+
+
+def search_messages(db: Session, member: ConversationMember, before: UUID | None, query: str) -> MessagePage:
+    term = normalize("NFC", query.strip()).casefold()
+    if not term:
+        return MessagePage(items=[], next_before=None)
+    limit = 50
+    rows = history_rows(db, member, before, limit)
+    matches = []
+    for message, user in rows[:limit]:
+        content = open_message(db.info['data_keys'], message.id, message.conversation_id, message.content)
+        if term in normalize("NFC", content).casefold():
+            matches.append(message_response(db, message, user, member.user_id))
+    return MessagePage(items=matches, next_before=rows[limit - 1][0].id if len(rows) > limit else None)
 
 
 def advance_conversation(conversation: Conversation, now: datetime) -> datetime:

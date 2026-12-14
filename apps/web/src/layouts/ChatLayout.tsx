@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  ArrowLeft, ChevronsUpDown, LogOut, MessageSquare, PanelLeft, Plus, Search, ShieldCheck, UsersRound,
+  ArrowLeft, ChevronsUpDown, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
+import { AppOptions, clearDeviceNotifications, syncBadge } from '../components/AppOptions'
 import { Brand } from '../components/Brand'
 import { ChatComposer } from '../components/ChatComposer'
 import { ChatThread } from '../components/ChatThread'
@@ -20,15 +22,24 @@ import { groupConversation } from '../services/groups'
 import type { Account } from '../types/chat'
 import '../styles/chat.css'
 import '../styles/groups.css'
+import '../styles/workspace.css'
 
 interface Props extends ThemeControls {
   account: Account
   onLogout: () => void
 }
 
+const smallScreen = '(max-width: 700px)'
+const conversationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+function requestedChat() {
+  const id = new URL(location.href).searchParams.get('chat')
+  return id && conversationId.test(id) ? id : null
+}
+
 export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState(requestedChat)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState('')
@@ -36,6 +47,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [openError, setOpenError] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
+  const [searchingMessages, setSearchingMessages] = useState(false)
+  const [appOptions, setAppOptions] = useState(false)
+  const [sidebarWidth, setSidebarWidth] = useState<number>()
+  const workspace = useRef<HTMLElement>(null)
+  const drag = useRef<{ x: number; width: number }>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const lastConversationButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -47,17 +63,58 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const visible = conversations.filter(item =>
     item.name.toLocaleLowerCase('vi').includes(search) || item.username?.includes(search))
   const presence = selected?.kind === 'direct' ? selected.presence : undefined
+  const navigate = useCallback((id: string | null, replace = false) => {
+    const url = new URL(location.href)
+    if (id) url.searchParams.set('chat', id)
+    else url.searchParams.delete('chat')
+    if (url.href !== location.href) {
+      if (replace) history.replaceState(null, '', url)
+      else history.pushState(null, '', url)
+    }
+    setSearchingMessages(false)
+    setSelectedId(id)
+  }, [])
   const accessLost = useCallback(() => {
-    setSelectedId(null)
+    navigate(null, true)
     refresh()
-  }, [refresh])
+  }, [navigate, refresh])
 
   useEffect(() => {
-    if (selectedId && !activeId && !chat.loading && !chat.loadError) setSelectedId(null)
-  }, [selectedId, activeId, chat.loading, chat.loadError])
+    if (selectedId && !activeId && !chat.loading && !chat.loadError) navigate(null, true)
+  }, [selectedId, activeId, chat.loading, chat.loadError, navigate])
 
   useEffect(() => {
-    if (!window.matchMedia('(max-width: 700px)').matches) return
+    function restoreChat() { setSelectedId(requestedChat()); setSearchingMessages(false) }
+    window.addEventListener('popstate', restoreChat)
+    return () => window.removeEventListener('popstate', restoreChat)
+  }, [])
+
+  useEffect(() => {
+    syncBadge(conversations.reduce((total, item) => total + (item.unreadCount ?? 0), 0))
+  }, [conversations])
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const element = workspace.current
+    if (!viewport || !element) return
+    const resize = () => {
+      if (matchMedia(smallScreen).matches && viewport.scale === 1 && element.contains(document.activeElement)
+        && document.activeElement?.matches('input, textarea')) {
+        element.style.setProperty('--workspace-height', `${viewport.height}px`)
+      } else element.style.removeProperty('--workspace-height')
+    }
+    viewport.addEventListener('resize', resize)
+    element.addEventListener('focusin', resize)
+    element.addEventListener('focusout', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      element.removeEventListener('focusin', resize)
+      element.removeEventListener('focusout', resize)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!window.matchMedia(smallScreen).matches) return
     if (activeId) heading.current?.focus()
     else if (lastConversationButton.current?.isConnected) lastConversationButton.current.focus()
     else if (lastConversationButton.current) searchInput.current?.focus()
@@ -65,7 +122,27 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
 
   function selectConversation(id: string, trigger: HTMLButtonElement) {
     lastConversationButton.current = trigger
-    setSelectedId(id)
+    navigate(id)
+  }
+
+  function resizeSidebar(width: number) {
+    const next = Math.min(Math.max(250, Math.round(width)), 440)
+    workspace.current?.style.setProperty('--sidebar-width', `${next}px`)
+    setSidebarWidth(next)
+  }
+
+  function startResize(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { x: event.clientX, width: event.currentTarget.previousElementSibling!.getBoundingClientRect().width }
+  }
+
+  function resizeWithKey(event: KeyboardEvent<HTMLDivElement>) {
+    const width = event.currentTarget.previousElementSibling!.getBoundingClientRect().width
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      resizeSidebar(width + (event.key === 'ArrowLeft' ? -16 : 16))
+    }
   }
 
   function showGroupEditor(trigger: HTMLButtonElement) {
@@ -94,6 +171,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
     setError('')
     try {
       await logout()
+      void clearDeviceNotifications().catch(() => {})
       onLogout()
     } catch {
       setError('Không thể đăng xuất. Vui lòng thử lại.')
@@ -103,11 +181,15 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   }
 
   return (
-    <main className={`workspace${selected ? ' workspace-selected' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+    <main ref={workspace} className={`workspace${selected ? ' workspace-selected' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <aside id="conversation-sidebar" className="sidebar" aria-label="Hội thoại và tài khoản">
         <header className="sidebar-header">
           <Brand />
-          <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+          <div className="sidebar-header-actions">
+            <button className="icon-button app-settings-button" aria-label="Ứng dụng và thông báo"
+              title="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings2 size={19} aria-hidden="true" /></button>
+            <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+          </div>
         </header>
         <div className="sidebar-tools">
           <div className="sidebar-title">
@@ -187,6 +269,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </details>
         </footer>
       </aside>
+      <div className="sidebar-resizer" role="separator" tabIndex={0} aria-label="Độ rộng danh sách hội thoại"
+        aria-orientation="vertical" aria-controls="conversation-sidebar" aria-valuemin={250} aria-valuemax={440}
+        aria-valuenow={sidebarWidth ?? 320} onKeyDown={resizeWithKey} onPointerDown={startResize}
+        onPointerMove={event => { if (drag.current) resizeSidebar(drag.current.width + event.clientX - drag.current.x) }}
+        onLostPointerCapture={() => { drag.current = null }} />
       <section className="chat-panel" aria-labelledby="chat-title">
         <header className="chat-header">
           <button type="button" className="icon-button sidebar-toggle" aria-controls="conversation-sidebar"
@@ -196,7 +283,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </button>
           {selected && (
             <button type="button" className="icon-button back-button"
-              aria-label="Quay lại hội thoại" onClick={() => setSelectedId(null)}>
+              aria-label="Quay lại hội thoại" onClick={() => navigate(null, true)}>
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           )}
@@ -211,13 +298,16 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
                 ? `${selected.memberCount} thành viên` : 'Chat cá nhân'}
             </p>}
           </div>
+          {selected && <button type="button" className="icon-button" aria-label="Tìm trong hội thoại"
+            title="Tìm trong hội thoại" onClick={() => setSearchingMessages(true)}><Search size={20} aria-hidden="true" /></button>}
           {selected?.kind === 'group' ? <GroupInfoPanel key={selected.membershipId} conversation={selected}
             accountId={account.id} version={chat.socket.version} subscribe={chat.socket.subscribe}
             onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} />
             : <ConversationInfo key={selected?.id} conversation={selected} />}
         </header>
         {selected ? <ChatThread key={selected.membershipId ?? selected.id} conversation={selected} accountId={account.id} {...chat.socket}
-          onRefresh={chat.refresh} handleAuthError={chat.handleAuthError} /> : (
+          onRefresh={chat.refresh} handleAuthError={chat.handleAuthError} searching={searchingMessages}
+          onCloseSearch={() => setSearchingMessages(false)} /> : (
           <>
             <MessageTimeline accountId={account.id} />
             <ChatComposer />
@@ -225,10 +315,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         )}
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
+      {appOptions && <AppOptions onClose={() => setAppOptions(false)} />}
       {creatingGroup && <GroupEditor mode={{ kind: 'create' }} onClose={() => setCreatingGroup(false)}
         handleAuthError={chat.handleAuthError} onDone={group => {
           setQuery('')
-          setSelectedId(chat.rememberConversation(groupConversation(group, group.membership_id)))
+          navigate(chat.rememberConversation(groupConversation(group, group.membership_id)))
           setCreatingGroup(false)
         }} />}
     </main>

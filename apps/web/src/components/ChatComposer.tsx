@@ -23,12 +23,13 @@ interface Props {
   onChange?: (value: string) => void
   onBlur?: () => void
   onSend?: () => void
+  retrySend?: boolean
 }
 
 export function ChatComposer({
   draft = '', sending, connected, typing, error, files = [], progress, notice,
   context, onCancelContext, onCancelUpload, offline, canSendEmpty,
-  onFiles, onRemoveFile, onChange, onBlur, onSend,
+  onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -42,6 +43,9 @@ export function ChatComposer({
     <footer className="composer-area">
       {typing && <p className="composer-note" role="status">{typing} đang nhập…</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {retrySend && !sending && canSend && <button type="button" className="secondary-button"
+        disabled={offline} onClick={onSend}>Gửi lại</button>}
+      {sending && progress === undefined && <p className="composer-note" role="status">Đang gửi…</p>}
       {notice && <p className="composer-note" role="status">{notice}</p>}
       {context && <div className="composer-context">
         <div><strong>{context.title}</strong><p>{context.text}</p></div>

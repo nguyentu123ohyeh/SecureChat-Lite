@@ -1,0 +1,129 @@
+.workspace {
+  --background: #f1f6f9;
+  --sidebar-surface: #fdfefe;
+  --input-surface: #f2f6f8;
+  --border: #d9e4ec;
+  --text-primary: #162e40;
+  --text-secondary: #485e70;
+  --accent: #0e606a;
+  --accent-hover: #0b4c55;
+  --hover: #edf3f7;
+  --selected: #deeff2;
+  --message-incoming: #fff;
+  --message-outgoing: #dcefe9;
+  display: grid;
+  grid-template-columns: min(var(--sidebar-width, 320px), 54vw) 5px minmax(0, 1fr);
+  height: var(--workspace-height, 100dvh);
+  background: var(--background);
+  color: var(--text-primary);
+}
+
+:root[data-theme="dark"] .workspace {
+  --background: #111c27;
+  --surface: #192938;
+  --sidebar-surface: #162330;
+  --input-surface: #213240;
+  --border: #364a5c;
+  --text-primary: #eff6fa;
+  --text-secondary: #b1c0cf;
+  --accent: #91e0d5;
+  --accent-hover: #b4f0e7;
+  --on-accent: #123630;
+  --hover: #233746;
+  --selected: #23434d;
+  --message-incoming: #203140;
+  --message-outgoing: #1f403e;
+}
+
+.sidebar { border-right: 0; }
+.sidebar-header, .chat-header {
+  background: var(--surface);
+  min-height: 72px;
+  padding-inline: 22px;
+}
+.sidebar-header { background: var(--sidebar-surface); }
+.sidebar-header-actions { display: flex; gap: 4px; align-items: center; }
+.sidebar-header .brand-mark { background: #15334a; color: #b6f0e5; }
+.sidebar-tools { gap: 14px; padding: 21px 16px 11px; }
+.sidebar-title h1 { font-size: 1.48rem; font-weight: 720; }
+.sidebar-search { border-radius: 11px; background: var(--input-surface); }
+.sidebar-resizer { z-index: 1; background: var(--border); border-inline: 2px solid var(--sidebar-surface); cursor: col-resize; touch-action: none; }
+.sidebar-resizer:hover, .sidebar-resizer:focus-visible { border-color: var(--accent); }
+.chat-header .sidebar-toggle { display: grid; }
+.workspace.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+.sidebar-collapsed :is(.sidebar, .sidebar-resizer) { display: none; }
+.conversation-section h2 { color: var(--text-secondary); font-size: .77rem; }
+.conversation-section ul { gap: 4px; }
+.conversation { min-height: 63px; border-radius: 12px; padding-inline: 10px; }
+.conversation[aria-current="true"] { box-shadow: inset 3px 0 var(--accent); }
+.conversation .avatar, .chat-header > .avatar { width: 40px; height: 40px; }
+.conversation-title strong { font-size: .93rem; }
+.account-footer { background: var(--sidebar-surface); padding: 10px; }
+.timeline-frame { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.chat-body { background: var(--background); }
+.message-list { gap: 9px; width: min(100%, 980px); padding-block: 20px 24px; }
+.message-entry { display: flex; flex-direction: column; align-items: flex-start; }
+.message-day { align-self: center; margin: 12px 0; }
+.message-day time { padding: 5px 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); }
+.message {
+  max-width: min(82%, 680px);
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.message-own { align-self: flex-end; flex-direction: row-reverse; }
+.message .avatar { width: 29px; height: 29px; margin-top: 2px; }
+.message-content {
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 4px 15px 15px;
+  background: var(--message-incoming);
+}
+.message-own .message-content { border-radius: 15px 4px 15px 15px; background: var(--message-outgoing); }
+.message-content p { margin-top: 1px; font-size: .94rem; }
+.message-meta { align-items: center; min-height: 25px; }
+.message-more { margin: -2px -5px -2px 2px; }
+.message-recalled { color: var(--text-secondary); font-style: italic; }
+.composer-area { background: var(--surface); padding-block: 11px max(11px, env(safe-area-inset-bottom)); }
+.composer { background: var(--input-surface); border-radius: 16px; }
+.composer input { font-size: 1rem; }
+.send-button { border-radius: 12px; width: 40px; height: 40px; }
+.jump-latest {
+  position: absolute; inset: auto max(12px, 4vw) 10px auto; z-index: 1;
+  display: inline-flex; align-items: center; gap: 6px; box-shadow: var(--panel-shadow);
+}
+.unread-divider {
+  align-self: stretch; display: flex; align-items: center; gap: 10px;
+  margin: 8px 0; color: var(--accent); font-size: .78rem; font-weight: 700;
+}
+.unread-divider::before, .unread-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.message-search-form { display: flex; min-width: 0; gap: 8px; margin-block: 12px; }
+.message-search-form label { min-width: 0; flex: 1; }
+.message-search-results { display: grid; gap: 6px; max-height: 43dvh; overflow: auto; list-style: none; margin: 8px 0; padding: 0; }
+.message-search-results button { width: 100%; text-align: left; }
+.message-search-results time { color: var(--text-secondary); }
+.message-search-results span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.video-thumbnail { display: inline-flex; gap: 8px; align-items: center; padding: 10px; }
+.app-options { display: grid; justify-items: start; gap: 12px; padding-block: 10px; }
+
+@media (max-width: 700px) {
+  .workspace, .workspace.sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .workspace.sidebar-collapsed:not(.workspace-selected) .sidebar { display: grid; }
+  .workspace :is(.sidebar-resizer, .sidebar-toggle) { display: none; }
+  .sidebar-header, .chat-header {
+    min-height: calc(62px + env(safe-area-inset-top));
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+      8px max(10px, env(safe-area-inset-left));
+  }
+  .chat-header { gap: 6px; }
+  .chat-heading .chat-subtitle { font-size: .73rem; }
+  .chat-header .icon-button, .sidebar-header .icon-button { width: 42px; height: 42px; }
+  .sidebar-tools { padding-top: 15px; }
+  .message-list { padding-inline: max(9px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-right)); }
+  .message { max-width: 94%; }
+  .message .avatar { width: 24px; height: 24px; }
+  .message-more { width: 32px; height: 30px; }
+  .composer-area { padding-inline: max(9px, env(safe-area-inset-left)) max(9px, env(safe-area-inset-right)); }
+  .workspace input:not([type="file"]) { font-size: 16px; }
+}

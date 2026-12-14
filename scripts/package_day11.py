@@ -34,7 +34,7 @@ def payload(dist: Path):
         raise ValueError('Build the production frontend before packaging')
     for file in dist.rglob('*'):
         if file.is_file():
-            if file.suffix.lower() not in ('.html', '.js', '.css', '.svg', '.ico', '.png', '.woff2'):
+            if file.suffix.lower() not in ('.html', '.js', '.css', '.svg', '.ico', '.png', '.woff2', '.webmanifest'):
                 raise ValueError('Unexpected frontend artifact')
             yield file, 'apps/web/dist/' + file.relative_to(dist).as_posix()
 

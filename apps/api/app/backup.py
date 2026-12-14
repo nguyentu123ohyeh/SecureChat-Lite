@@ -45,6 +45,9 @@ def verify_message_encryption(connection: sqlite3.Connection, keys) -> None:
     if any(row[1] == 'avatar_ciphertext' for row in connection.execute('PRAGMA table_info(group_info)')):
         for conversation, value in connection.execute('SELECT conversation_id, avatar_ciphertext FROM group_info WHERE avatar_ciphertext IS NOT NULL'):
             open_message(keys, UUID(conversation), AVATAR_CONTEXT, value)
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_subscriptions'").fetchone():
+        for identifier, session, value in connection.execute('SELECT id, session_id, ciphertext FROM push_subscriptions'):
+            open_message(keys, UUID(identifier), UUID(session), value)
 
 
 def verify_protected_data(database: Path, directory: Path, keys) -> tuple[int, int]:

@@ -3,7 +3,7 @@ from alembic import context
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import build_engine
-from app.models import account, attachment, audit, chat  # noqa: F401  Registers tables in Base.metadata.
+from app.models import account, attachment, audit, chat, push  # noqa: F401  Registers tables in Base.metadata.
 
 settings = context.config.attributes.get("settings") or Settings()
 

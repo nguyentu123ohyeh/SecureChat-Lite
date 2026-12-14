@@ -9,6 +9,7 @@ import { ChatComposer } from './ChatComposer'
 import { MessageTimeline } from './MessageTimeline'
 import { ForwardDialog } from './ForwardDialog'
 import { GroupDialog } from './GroupDialog'
+import { MessageSearch } from './MessageSearch'
 
 function mergeMessages(left: readonly ChatMessage[], right: readonly ChatMessage[]) {
   const items = new Map<string, ChatMessage>()
@@ -36,12 +37,16 @@ interface Props {
   sendTyping: (type: 'typing.start' | 'typing.stop', id: string) => void
   onRefresh: () => void
   handleAuthError: (error: unknown) => boolean
+  searching: boolean
+  onCloseSearch: () => void
 }
 
 export function ChatThread({
   conversation, accountId, connected, offline, version, subscribe, sendTyping, onRefresh, handleAuthError,
+  searching, onCloseSearch,
 }: Props) {
   const id = conversation.id
+  const readAtOpen = useRef(conversation.unreadCount ? conversation.lastReadAt ?? '' : null)
   const [history, setHistory] = useState<{
     messages: ChatMessage[]; before: string | null; loaded: boolean
   }>({
@@ -53,6 +58,7 @@ export function ChatThread({
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
+  const [retrySend, setRetrySend] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [limits, setLimits] = useState<AttachmentLimits>()
   const [progress, setProgress] = useState<number>()
@@ -85,10 +91,12 @@ export function ChatThread({
       refreshing.get(identifier)?.abort()
       const controller = new AbortController()
       refreshing.set(identifier, controller)
-      void getMessage(id, identifier, controller.signal).then(message => {
+      void getMessage(id, identifier, controller.signal, true).then(message => {
         if (controller.signal.aborted) return
+        if (message.recalled) setOriginal(current => current?.id === identifier ? undefined : current)
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages.map(item =>
-          item.reply?.id === identifier ? { ...item, reply: { ...item.reply, content: message.text.slice(0, 240) } } : item,
+          item.reply?.id === identifier ? { ...item, reply: message.recalled ? undefined
+            : { ...item.reply, content: message.text.slice(0, 240) } } : item,
         ), [message]) }))
       }, error => {
         if (controller.signal.aborted || handleAuthError(error)) return
@@ -209,6 +217,7 @@ export function ChatThread({
   function changeDraft(value: string) {
     setDraft(value)
     setNotice('')
+    if (retrySend) { setRetrySend(false); setSendError('') }
     if (!value.trim()) {
       stopTyping()
       return
@@ -225,6 +234,7 @@ export function ChatThread({
   function selectFiles(selected: File[]) {
     setNotice('')
     setSendError('')
+    setRetrySend(false)
     if (limits && selected.length + files.length > limits.max_files) {
       setSendError(`Chỉ có thể gửi tối đa ${limits.max_files} tệp mỗi lần.`)
       return
@@ -246,13 +256,18 @@ export function ChatThread({
   async function send() {
     const text = draft.trim()
     if ((!text && !(editing ? editing.attachments.some(file => !file.deleted_at) : files.length)) || sending) return
-    if (offline) { setSendError('Mất kết nối. Bản nháp được giữ để bạn gửi lại.'); return }
+    if (offline) {
+      setSendError('Mất kết nối. Bản nháp được giữ để bạn gửi lại.')
+      setRetrySend(true)
+      return
+    }
     if (outgoing.current?.text !== text || outgoing.current.files !== files || outgoing.current.reply !== reply?.id) {
       outgoing.current = { text, files, key: crypto.randomUUID(), reply: reply?.id }
     }
     const { key } = outgoing.current
     setSending(true)
     setSendError('')
+    setRetrySend(false)
     setNotice('')
     stopTyping()
     const controller = new AbortController()
@@ -269,7 +284,9 @@ export function ChatThread({
       if (!editing) {
         setFiles([])
         setReply(undefined)
-        if (files.length) setNotice('Đã gửi tệp.')
+        setNotice(files.length ? 'Đã gửi tệp.' : 'Đã gửi tin nhắn.')
+      } else {
+        setNotice('Đã lưu chỉnh sửa.')
       }
       setEditing(undefined)
       outgoing.current = null
@@ -277,6 +294,7 @@ export function ChatThread({
     } catch (error) {
       if (controller.signal.aborted) setNotice('Đã hủy tải lên. Có thể gửi lại tệp đã chọn.')
       else if (!handleAuthError(error)) {
+        setRetrySend(true)
         setSendError(error instanceof ApiError && error.status === 429 && error.detail !== 'Too many active uploads'
           ? 'Bạn gửi tin quá nhanh. Vui lòng chờ rồi thử lại.'
           : files.length ? attachmentError(error, 'Chưa xác nhận được tệp. Vui lòng thử gửi lại.')
@@ -295,9 +313,17 @@ export function ChatThread({
     setReply(undefined)
   }
 
-  async function action(kind: 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) {
+  async function action(kind: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) {
+    if (kind === 'copy') {
+      try {
+        await navigator.clipboard.writeText(message.text)
+        setNotice('Đã sao chép tin nhắn.')
+      } catch { setNotice('Không thể sao chép tin nhắn.') }
+      return
+    }
     if (sending) return
     setSendError('')
+    setRetrySend(false)
     if (kind === 'reply') { clearContext(); setReply(message); return }
     if (kind === 'forward') { setForwarding(message); return }
     if (kind === 'edit') {
@@ -309,8 +335,15 @@ export function ChatThread({
     }
     try {
       await removeMessage(id, message.id, kind === 'recall')
-      setHistory(current => ({ ...current, messages: current.messages.filter(item => item.id !== message.id)
-        .map(item => item.reply?.id === message.id ? { ...item, reply: undefined } : item) }))
+      setHistory(current => ({
+        ...current, messages: current.messages.flatMap(item => {
+          if (item.id === message.id) return kind === 'hide' ? [] : [{
+            ...item, recalled: true, text: '', attachments: [], editedAt: null, forwarded: false,
+            hasReply: false, reply: undefined,
+          }]
+          return [item.reply?.id === message.id ? { ...item, reply: undefined } : item]
+        }),
+      }))
       if (reply?.id === message.id || editing?.id === message.id) clearContext()
       onRefresh()
     } catch (error) {
@@ -341,6 +374,9 @@ export function ChatThread({
   return (
     <>
       <MessageTimeline conversation={conversation} messages={history.messages} accountId={accountId}
+        unreadId={readAtOpen.current === null ? undefined : history.messages.find(message =>
+          !message.recalled && message.sender.id !== accountId && (!readAtOpen.current
+            || Date.parse(message.sentAt) > Date.parse(readAtOpen.current)))?.id}
         onAction={(kind, message) => { void action(kind, message) }} onLocate={message => { void locate(message) }}
         loading={!history.loaded && !historyError} error={historyError}
         onRetry={() => { setHistoryError(''); setRevision(value => value + 1) }}
@@ -356,7 +392,7 @@ export function ChatThread({
         }} />
       <ChatComposer draft={draft} connected={connected} offline={offline}
         typing={Object.values(typists).map(name => name ?? conversation.name).join(', ')}
-        sending={sending} error={sendError} progress={progress} notice={notice} files={editing ? [] : files}
+        sending={sending} retrySend={retrySend} error={sendError} progress={progress} notice={notice} files={editing ? [] : files}
         context={editing ? { title: 'Chỉnh sửa tin nhắn', text: editing.text } : reply
           ? { title: `Trả lời ${reply.sender.name}`, text: reply.text || 'Tệp đính kèm' } : undefined}
         onCancelContext={clearContext} onCancelUpload={() => uploadRequest.current?.abort()}
@@ -364,12 +400,15 @@ export function ChatThread({
         onFiles={editing ? undefined : selectFiles} onRemoveFile={index => {
           setFiles(current => current.filter((_, position) => index !== position))
           setSendError('')
+          setRetrySend(false)
         }} onChange={changeDraft} onBlur={stopTyping} onSend={send} />
       {forwarding && <ForwardDialog source={id} message={forwarding} handleAuthError={handleAuthError}
         onClose={() => setForwarding(undefined)} onDone={() => { setForwarding(undefined); setNotice('Đã chuyển tiếp tin nhắn.'); onRefresh() }} />}
       {original && <GroupDialog title="Tin nhắn gốc" pending={false} onClose={() => setOriginal(undefined)}>
         <p><strong>{original.sender.name}</strong></p><p>{original.text || 'Tệp đính kèm'}</p>
       </GroupDialog>}
+      {searching && <MessageSearch id={id} onClose={onCloseSearch} onAuthError={handleAuthError}
+        onLocate={identifier => { void locate(identifier) }} />}
     </>
   )
 }

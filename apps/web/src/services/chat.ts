@@ -20,12 +20,14 @@ export interface ServerMessage {
   has_reply?: boolean
   reply?: { id: string; sender: Person; content: string } | null
   forwarded?: boolean
+  recalled?: boolean
 }
 
 interface ServerConversationBase {
   id: string
   last_message: ServerMessage | null
   unread_count: number
+  last_read_at: string | null
 }
 
 type ServerConversation = ServerConversationBase & (
@@ -53,7 +55,7 @@ export function toMessage(message: ServerMessage): ChatMessage {
   return {
     id: message.id, text: message.content, sentAt: message.created_at, attachments: message.attachments ?? [],
     sender: { id: message.sender.id, name: message.sender.display_name },
-    editedAt: message.edited_at, forwarded: message.forwarded, hasReply: message.has_reply,
+    editedAt: message.edited_at, forwarded: message.forwarded, hasReply: message.has_reply, recalled: message.recalled,
     reply: message.reply ? { ...message.reply, sender: message.reply.sender.display_name } : undefined,
   }
 }
@@ -65,7 +67,7 @@ function toConversation(conversation: ServerConversation): Conversation {
   }
   const latest = conversation.last_message
   return {
-    ...base, unreadCount: conversation.unread_count,
+    ...base, unreadCount: conversation.unread_count, lastReadAt: conversation.last_read_at,
     lastMessage: latest ? {
       sentAt: latest.created_at,
       text: latest.content || latest.attachments?.find(file => !file.deleted_at)?.original_filename || 'Tệp đã gỡ',
@@ -93,11 +95,17 @@ export async function openDirect(userId: string) {
 }
 
 export async function getHistory(id: string, signal: AbortSignal, before?: string): Promise<HistoryPage> {
-  const query = new URLSearchParams({ limit: '40' })
+  const query = new URLSearchParams({ limit: '40', include_recalled: 'true' })
   if (before) query.set('before', before)
   const response = await request(`conversations/${id}/messages?${query}`, { signal })
   const data = await response.json() as { items: ServerMessage[]; next_before: string | null }
   return { messages: data.items.map(toMessage), before: data.next_before }
+}
+
+export async function searchMessages(id: string, query: string, signal: AbortSignal, before?: string) {
+  const response = await request(`conversations/${id}/messages/search`, { ...json({ query, before }), signal })
+  const page = await response.json() as { items: ServerMessage[]; next_before: string | null }
+  return { messages: page.items.map(toMessage), before: page.next_before }
 }
 
 export async function sendMessage(id: string, content: string, clientId: string, reply?: string) {
@@ -105,8 +113,8 @@ export async function sendMessage(id: string, content: string, clientId: string,
   return toMessage(await response.json() as ServerMessage)
 }
 
-export async function getMessage(id: string, message: string, signal?: AbortSignal) {
-  const response = await request(`conversations/${id}/messages/${message}`, { signal })
+export async function getMessage(id: string, message: string, signal?: AbortSignal, includeRecalled = false) {
+  const response = await request(`conversations/${id}/messages/${message}?include_recalled=${includeRecalled}`, { signal })
   return toMessage(await response.json() as ServerMessage)
 }
 

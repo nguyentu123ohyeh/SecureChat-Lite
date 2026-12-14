@@ -82,14 +82,26 @@ export function useChatSocket(onRefresh: () => void) {
     function networkLost() { setOffline(true); drop() }
     function networkRestored() { setOffline(false); drop(); delay = 300; connect() }
     function restart() { drop(); retry = window.setTimeout(connect, delay); delay = Math.min(delay * 2, 8000) }
+    let hidden = 0
+    function resume() {
+      if (document.visibilityState === 'hidden') { hidden = Date.now(); return }
+      if (navigator.onLine && (socket.current?.readyState !== WebSocket.OPEN || (hidden && Date.now() - hidden > 10000))) {
+        networkRestored()
+      }
+      hidden = 0
+    }
     window.addEventListener('offline', networkLost)
     window.addEventListener('online', networkRestored)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', resume)
 
     connect()
     return () => {
       stopped = true
       window.removeEventListener('offline', networkLost)
       window.removeEventListener('online', networkRestored)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
       window.clearTimeout(retry)
       clearConnectionTimers()
       socket.current?.close()

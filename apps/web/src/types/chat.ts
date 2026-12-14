@@ -13,6 +13,7 @@ export interface Conversation {
   avatarUrl?: string
   presence?: 'online' | 'away' | 'offline'
   unreadCount?: number
+  lastReadAt?: string | null
   memberCount?: number
   membershipId?: string
   lastMessage?: { text: string; sentAt: string }
@@ -29,6 +30,7 @@ export interface ChatMessage {
   hasReply?: boolean
   reply?: { id: string; sender: string; content: string }
   forwarded?: boolean
+  recalled?: boolean
 }
 
 export interface Attachment {

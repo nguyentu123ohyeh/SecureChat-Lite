@@ -104,6 +104,7 @@ class MessageResponse(BaseModel):
     reply: ReplyPreview | None = None
     has_reply: bool = False
     forwarded: bool = False
+    recalled: bool = False
 
     @field_serializer("created_at", "edited_at")
     def serialize_utc(self, value: datetime | None) -> str | None:
@@ -116,6 +117,7 @@ class DirectConversationResponse(BaseModel):
     peer: Person
     last_message: MessageResponse | None
     unread_count: int
+    last_read_at: datetime | None = None
 
 
 class GroupSummary(BaseModel):
@@ -132,6 +134,7 @@ class GroupConversationResponse(BaseModel):
     membership_id: UUID
     last_message: MessageResponse | None
     unread_count: int
+    last_read_at: datetime | None = None
 
 
 ConversationResponse = Annotated[
@@ -142,6 +145,11 @@ ConversationResponse = Annotated[
 class MessagePage(BaseModel):
     items: list[MessageResponse]
     next_before: UUID | None
+
+
+class MessageSearch(BaseModel):
+    query: str = Field(min_length=1, max_length=100)
+    before: UUID | None = None
 
 
 class TypingEvent(BaseModel):

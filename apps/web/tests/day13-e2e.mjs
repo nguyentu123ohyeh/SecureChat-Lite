@@ -88,6 +88,22 @@ try {
   await b.getByRole('alert').filter({ hasText: 'không có quyền' }).waitFor({ timeout })
   await b.goto(fixture.url)
   await Promise.all([openConversation(a, fixture.accounts[1].label), openConversation(b, fixture.accounts[0].label)])
+  if (fixture.day14) {
+    stage = 'Day 14 responsive layout and conversation deep link'
+    const separator = a.getByRole('separator')
+    const before = (await a.locator('.sidebar').boundingBox()).width
+    await separator.press('ArrowRight')
+    assert.ok((await a.locator('.sidebar').boundingBox()).width > before)
+    const link = b.url()
+    assert.equal(new URL(link).searchParams.has('chat'), true)
+    assert.equal(await b.locator('.sidebar').isVisible(), false)
+    await button(b, 'Quay lại hội thoại').click()
+    assert.equal(await b.locator('.sidebar').isVisible(), true)
+    await b.goto(link)
+    await editor(b).waitFor({ timeout })
+    assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await desktop.grantPermissions(['clipboard-read', 'clipboard-write'])
+  }
 
   stage = 'emoji, time, reply and edit'
   await editor(a).fill('Kiểm thử emoji ')
@@ -111,6 +127,30 @@ try {
   await send(a, 'Nội dung đã sửa')
   await see(b, 'Nội dung đã sửa')
   await timeline(b).getByText('Đã chỉnh sửa', { exact: true }).waitFor({ timeout })
+  if (fixture.day14) {
+    stage = 'Day 14 authorized content search and copy'
+    await button(b, 'Tìm trong hội thoại').click()
+    const search = b.getByRole('dialog')
+    await search.getByRole('searchbox').fill('nội dung đã sửa')
+    await button(search, 'Tìm').click()
+    await search.getByRole('button').filter({ hasText: 'Nội dung đã sửa' }).click()
+    await menu(a, 'Nội dung đã sửa', 'Sao chép', true)
+    assert.equal(await a.evaluate(() => navigator.clipboard.readText()), 'Nội dung đã sửa')
+    stage = 'Day 14 retry without duplication'
+    const sendRoute = url => /^\/api\/conversations\/[^/]+\/messages$/.test(url.pathname)
+    await a.route(sendRoute, async route => {
+      if (route.request().method() !== 'POST') { await route.fallback(); return }
+      await route.fetch()
+      await route.abort()
+    })
+    await send(a, 'Đã gửi một lần sau khi thử lại')
+    await button(a, 'Gửi lại').waitFor({ timeout })
+    await a.unroute(sendRoute)
+    await button(a, 'Gửi lại').click()
+    await a.getByRole('status').filter({ hasText: 'Đã gửi tin nhắn.' }).waitFor({ timeout })
+    await see(b, 'Đã gửi một lần sau khi thử lại')
+    assert.equal(await timeline(b).getByText('Đã gửi một lần sau khi thử lại', { exact: true }).count(), 1)
+  }
 
   stage = 'authenticated upload and download with Unicode filename'
   const file = 'Hồ sơ 中文 & +.txt'
@@ -149,6 +189,31 @@ try {
   await menu(a, 'Nội dung đã sửa', 'Thu hồi với mọi người', true)
   await button(a.getByRole('dialog'), 'Thu hồi').click()
   await timeline(b).getByText('Nội dung đã sửa', { exact: true }).first().waitFor({ state: 'hidden' })
+  if (fixture.day14) {
+    stage = 'Day 14 recalled marker, manifest, static cache and offline navigation'
+    await timeline(b).getByText('Tin nhắn đã được thu hồi', { exact: true }).waitFor({ timeout })
+    const result = await a.evaluate(async () => {
+      const registration = await navigator.serviceWorker.ready
+      const manifest = await fetch('/manifest.webmanifest').then(response => response.json())
+      await fetch('/api/conversations')
+      await fetch('/api/auth/me')
+      const keys = (await Promise.all((await caches.keys()).map(async name =>
+        (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname)))).flat()
+      return { scope: new URL(registration.scope).pathname, manifest, keys }
+    })
+    assert.equal(result.scope, '/')
+    assert.equal(result.manifest.display, 'standalone')
+    assert.ok(result.manifest.icons.some(icon => icon.purpose === 'maskable'))
+    assert.ok(result.keys.includes('/offline.html'))
+    assert.ok(result.keys.every(key => key === '/offline.html' || /^\/assets\/[^/]+\.(js|css)$/.test(key)))
+    const isolated = await desktop.newPage()
+    await desktop.setOffline(true)
+    await isolated.goto(fixture.url)
+    await isolated.getByRole('heading', { name: 'Mất kết nối mạng' }).waitFor({ timeout })
+    await desktop.setOffline(false)
+    await isolated.close()
+    console.log('PASS Day 14 responsive layout, search, clipboard, recall marker, manifest, static cache and offline navigation.')
+  }
   console.log('PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).')
   if (fixture.profiles) {
     stage = 'browser restart without restore'

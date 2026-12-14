@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from contextlib import AbstractContextManager
 from typing import BinaryIO
 from urllib.parse import quote
@@ -142,11 +143,28 @@ def get_metadata(request: Request, db: Db, actor: ChatUser, attachment_id: UUID)
 
 
 class PrivateStream(StreamingResponse):
-    def __init__(self, stream: BinaryIO, manager: AbstractContextManager[BinaryIO], hub, authorize, **kwargs):
+    def __init__(self, stream: BinaryIO, manager: AbstractContextManager[BinaryIO], hub, authorize,
+                 start: int = 0, length: int | None = None, **kwargs):
         self.manager = manager
         self.hub = hub
         self.authorize = authorize
-        super().__init__(iter(lambda: stream.read(4 * CHUNK_SIZE), b""), **kwargs)
+        def chunks():
+            remaining = length
+            offset = start
+            while offset:
+                block = stream.read(min(offset, 4 * CHUNK_SIZE))
+                if not block:
+                    return
+                offset -= len(block)
+            while remaining is None or remaining:
+                block = stream.read(4 * CHUNK_SIZE if remaining is None else min(remaining, 4 * CHUNK_SIZE))
+                if not block:
+                    return
+                if remaining is not None:
+                    remaining -= len(block)
+                yield block
+
+        super().__init__(chunks(), **kwargs)
 
     async def stream_response(self, send: Send) -> None:
         await send({"type": "http.response.start", "status": self.status_code, "headers": self.raw_headers})
@@ -162,6 +180,19 @@ class PrivateStream(StreamingResponse):
             self.manager.__exit__(None, None, None)
 
 
+def video_range(value: str, total: int) -> tuple[int, int]:
+    match = re.fullmatch(r"bytes=(\d{0,18})-(\d{0,18})", value)
+    if match:
+        first, last = match.groups()
+        if first:
+            start, end = int(first), min(int(last), total - 1) if last else total - 1
+        else:
+            start, end = max(0, total - int(last or 0)), total - 1
+        if 0 <= start <= end < total:
+            return start, end
+    raise HTTPException(416, "Invalid video range", headers={"Content-Range": f"bytes */{total}"})
+
+
 @router.get("/attachments/{attachment_id}/download")
 @router.get("/attachments/{attachment_id}/preview")
 def stream_attachment(request: Request, db: Db, actor: ChatUser, attachment_id: UUID):
@@ -171,8 +202,9 @@ def stream_attachment(request: Request, db: Db, actor: ChatUser, attachment_id: 
     if request.app.state.attachment_scanner is not None and file.scanned_at is None:
         raise HTTPException(status_code=423, detail="Attachment requires a clean security scan")
     preview = request.url.path.rstrip("/").endswith("/preview")
-    if preview and file.file_extension not in IMAGE_TYPES:
-        raise HTTPException(status_code=415, detail="Only images can be previewed")
+    video = preview and file.mime_type == "video/mp4" and file.file_extension == "mp4"
+    if preview and not video and file.file_extension not in IMAGE_TYPES:
+        raise HTTPException(status_code=415, detail="Unsupported preview type")
     disposition = "inline" if preview else "attachment"
     headers = {
         "Content-Disposition": (
@@ -184,6 +216,18 @@ def stream_attachment(request: Request, db: Db, actor: ChatUser, attachment_id: 
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; sandbox",
     }
+    status = 200
+    start = 0
+    length = None
+    if video:
+        total = file.file_size
+        headers["Accept-Ranges"] = "bytes"
+        headers["Content-Length"] = str(total)
+        if requested := request.headers.get("range"):
+            start, end = video_range(requested, total)
+            length = end - start + 1
+            headers.update({"Content-Range": f"bytes {start}-{end}/{total}", "Content-Length": str(length)})
+            status = 206
     key, mime_type = file.storage_key, file.mime_type
     db.rollback()
     stream_context = storage.open(key)
@@ -207,7 +251,7 @@ def stream_attachment(request: Request, db: Db, actor: ChatUser, attachment_id: 
             return current.deleted_at is None and (not requires_scan or current.scanned_at is not None)
 
     return PrivateStream(stream, stream_context, request.app.state.chat_hub, still_allowed,
-                         media_type=mime_type, headers=headers)
+                         start=start, length=length, media_type=mime_type, headers=headers, status_code=status)
 
 
 @router.delete("/attachments/{attachment_id}", status_code=204)

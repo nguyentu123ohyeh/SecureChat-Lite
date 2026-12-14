@@ -1,0 +1,170 @@
+import { useEffect, useState } from 'react'
+import { request } from '../services/auth'
+import { GroupDialog } from './GroupDialog'
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+let installPrompt: InstallPrompt | undefined
+const installEvent = 'securechat-install-change'
+if ('serviceWorker' in navigator) {
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault()
+    installPrompt = event as InstallPrompt
+    window.dispatchEvent(new Event(installEvent))
+  })
+  window.addEventListener('appinstalled', () => {
+    installPrompt = undefined
+    window.dispatchEvent(new Event(installEvent))
+  })
+}
+
+let registration: Promise<ServiceWorkerRegistration | undefined> | undefined
+
+export function registerApp() {
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+    registration ??= navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => undefined)
+  }
+  return registration
+}
+
+export function syncBadge(count: number) {
+  if (count) void navigator.setAppBadge?.(count).catch(() => {})
+  else void navigator.clearAppBadge?.().catch(() => {})
+}
+
+export async function clearDeviceNotifications() {
+  const worker = await registration
+  await (await worker?.pushManager?.getSubscription())?.unsubscribe()
+  for (const notification of await worker?.getNotifications() ?? []) notification.close()
+  syncBadge(0)
+}
+
+function keyBytes(key: string) {
+  const padded = key + '='.repeat((4 - key.length % 4) % 4)
+  return Uint8Array.from(atob(padded.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
+}
+
+type PushSettings = { public_key: string | null; enabled: boolean }
+
+export function AppOptions({ onClose }: { onClose: () => void }) {
+  const [worker, setWorker] = useState<ServiceWorkerRegistration>()
+  const [active, setActive] = useState(false)
+  const [waiting, setWaiting] = useState<ServiceWorker>()
+  const [settings, setSettings] = useState<PushSettings>()
+  const [status, setStatus] = useState('')
+  const [pending, setPending] = useState(false)
+  const [canInstall, setCanInstall] = useState(Boolean(installPrompt))
+  const standalone = matchMedia('(display-mode: standalone)').matches
+    || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  const pushSupported = 'PushManager' in window && 'Notification' in window && active
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const updateInstall = () => setCanInstall(Boolean(installPrompt))
+    window.addEventListener(installEvent, updateInstall)
+    let cleanup: (() => void) | undefined
+    void registration?.then(current => {
+      if (controller.signal.aborted || !current) return
+      setWorker(current)
+      const update = () => {
+        setWaiting(current.waiting ?? undefined)
+        setActive(Boolean(current.active))
+      }
+      let installing: ServiceWorker | null = current.installing
+      function track() {
+        installing?.removeEventListener('statechange', update)
+        installing = current!.installing
+        installing?.addEventListener('statechange', update)
+      }
+      current.addEventListener('updatefound', track)
+      navigator.serviceWorker.addEventListener('controllerchange', update)
+      track()
+      update()
+      void current.update().catch(() => {})
+      cleanup = () => {
+        installing?.removeEventListener('statechange', update)
+        current.removeEventListener('updatefound', track)
+        navigator.serviceWorker.removeEventListener('controllerchange', update)
+      }
+    })
+    void request('push/settings', { signal: controller.signal }).then(async response => {
+      const value = await response.json() as PushSettings
+      if (!controller.signal.aborted) setSettings(value)
+    }).catch(() => {
+      if (!controller.signal.aborted) setStatus('Không thể tải cài đặt thông báo.')
+    })
+    return () => { controller.abort(); cleanup?.(); window.removeEventListener(installEvent, updateInstall) }
+  }, [])
+
+  async function install() {
+    const prompt = installPrompt
+    if (!prompt) return
+    installPrompt = undefined
+    window.dispatchEvent(new Event(installEvent))
+    try { await prompt.prompt() } catch { setStatus('Không thể mở hộp thoại cài đặt.') }
+  }
+
+  async function togglePush() {
+    if (!settings?.public_key || !worker?.active || pending) return
+    setStatus('')
+    setPending(true)
+    try {
+      if (settings.enabled) {
+        await request('push/subscription', { method: 'DELETE' })
+        setSettings({ ...settings, enabled: false })
+        await clearDeviceNotifications()
+      } else {
+        if (await Notification.requestPermission() !== 'granted') {
+          setStatus('Hãy cấp quyền thông báo trong phần cài đặt của trình duyệt hoặc thiết bị.')
+          return
+        }
+        const existing = await worker.pushManager.getSubscription()
+        const subscription = existing ?? await worker.pushManager.subscribe({
+          userVisibleOnly: true, applicationServerKey: keyBytes(settings.public_key),
+        })
+        const { endpoint, keys } = subscription.toJSON()
+        try {
+          await request('push/subscription', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint, keys }),
+          })
+        } catch (error) {
+          if (!existing) await subscription.unsubscribe().catch(() => {})
+          throw error
+        }
+        setSettings({ ...settings, enabled: true })
+      }
+    } catch { setStatus('Không thể cập nhật thông báo. Vui lòng thử lại.') }
+    finally { setPending(false) }
+  }
+
+  function updateApp() {
+    if (!waiting) return
+    window.addEventListener('pagehide', () => clearTimeout(timer), { once: true })
+    const reload = () => location.reload()
+    const timer = window.setTimeout(() => {
+      navigator.serviceWorker.removeEventListener('controllerchange', reload)
+      setStatus('Chưa cập nhật được ứng dụng. Vui lòng thử lại.')
+    }, 5000)
+    navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true })
+    waiting.postMessage('UPDATE')
+  }
+
+  return <GroupDialog title="Ứng dụng và thông báo" pending={pending} onClose={onClose}>
+    <div className="app-options">
+      {standalone ? <p>SecureChat Lite đang chạy ở chế độ ứng dụng.</p> : <>
+        {canInstall && <button className="primary-button" onClick={() => { void install() }}>Cài đặt ứng dụng</button>}
+        <p>iPhone hoặc iPad · Mở bằng Safari, chọn Chia sẻ rồi Thêm vào MH chính.</p>
+        <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
+      </>}
+      {waiting && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
+      {settings?.public_key && pushSupported
+        ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}
+          onClick={() => { void togglePush() }}>{settings.enabled ? 'Tắt thông báo tin nhắn' : 'Bật thông báo tin nhắn'}</button>
+        : <p>Thông báo cần trình duyệt hỗ trợ. Trên iOS/iPadOS 16.4 trở lên, hãy mở từ màn hình chính.</p>}
+      <p>Thông báo chỉ báo có tin nhắn mới và gắn với phiên đăng nhập đang dùng.</p>
+      {status && <p role="status">{status}</p>}
+    </div>
+  </GroupDialog>
+}

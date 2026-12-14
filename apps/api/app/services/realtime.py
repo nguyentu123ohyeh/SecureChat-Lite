@@ -35,8 +35,9 @@ class ClientSocket:
 
 
 class ChatHub:
-    def __init__(self, session_factory):
+    def __init__(self, session_factory, web_push=None):
         self.session_factory = session_factory
+        self.web_push = web_push
         self.clients: dict[UUID, set[ClientSocket]] = {}
         self._access_lock = Lock()
         self._access_revision = 0
@@ -189,6 +190,8 @@ class ChatHub:
     async def publish_message(self, conversation_id: UUID, created_at: datetime, message: dict) -> None:
         await self.publish(conversation_id, "message.new", created_at=created_at, message=message)
         await self.publish(conversation_id, "conversation.updated")
+        if self.web_push:
+            self.web_push.enqueue(conversation_id, UUID(message["id"]))
 
     async def invalidate_conversations(self, user_id: UUID) -> None:
         sockets = tuple(self.clients.get(user_id, ()))

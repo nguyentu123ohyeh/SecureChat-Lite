@@ -278,8 +278,9 @@ def test_upgrade_retains_preexisting_day3_direct_conversations_and_history(migra
     with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as server:
         viewer = sign_in(server, {"username": "old-admin", "password": password})
         entry, = viewer.get(CONVERSATIONS).json()
-        expected = {"id", "type", "peer", "last_message", "unread_count"}
+        expected = {"id", "type", "peer", "last_message", "unread_count", "last_read_at"}
         assert set(entry) == expected and entry["type"] == "direct"
+        assert entry["last_read_at"] == now.isoformat() + "Z"
         assert entry["id"] == str(conversation_id)
         assert viewer.get(messages_path(conversation_id)).json()["items"][0]["id"] == str(message_id)
         assert viewer.post(f"{CONVERSATIONS}/direct", json={"user_id": str(second)}).json()["id"] == str(conversation_id)

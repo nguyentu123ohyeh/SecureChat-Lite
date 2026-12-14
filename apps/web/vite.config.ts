@@ -1,6 +1,9 @@
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
+import type { Plugin } from 'vite'
 
 const envDir = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -13,12 +16,28 @@ const previewSecurity = {
         response.setHeader('Content-Security-Policy', [
           "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'",
           `connect-src 'self' ${sockets}`, "object-src 'none'", "frame-ancestors 'none'",
-          "base-uri 'none'", "form-action 'self'",
+          "base-uri 'none'", "form-action 'self'", "media-src 'self'",
+          "worker-src 'self'", "manifest-src 'self'",
         ].join('; '))
         response.setHeader('Referrer-Policy', 'no-referrer')
       }
       next()
     })
+  },
+}
+
+const pwa: Plugin = {
+  name: 'securechat-pwa',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const urls = Object.keys(bundle).filter(path => /^assets\/[^/]+\.(?:js|css)$/.test(path)).sort()
+      .map(path => `/${path}`)
+    const worker = readFileSync(new URL('./src/service-worker.js', import.meta.url), 'utf8')
+    const offline = readFileSync(new URL('./public/offline.html', import.meta.url))
+    const version = createHash('sha256').update(worker).update(offline).update(JSON.stringify(urls))
+      .digest('hex').slice(0, 16)
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker.replace('__BUILD__', version)
+      .replace('__ASSETS__', JSON.stringify(urls)) })
   },
 }
 
@@ -32,7 +51,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), previewSecurity],
+    plugins: [react(), previewSecurity, pwa],
     envDir,
     server: { host: '127.0.0.1', strictPort: true, proxy },
     preview: { host: '127.0.0.1', strictPort: true, proxy },

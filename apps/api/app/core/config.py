@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     uploads_path: Path = Path("data/uploads")
     data_key_file: Path | None = None
     backup_key_file: Path | None = None
+    push_key_file: Path | None = None
     attachment_scanning: Literal['disabled', 'required'] = 'disabled'
     clamav_socket: Path | None = None
     clamav_timeout_seconds: Annotated[int, Field(ge=1, le=120)] = 30
@@ -48,7 +49,7 @@ class Settings(BaseSettings):
         ):
             raise ValueError('Required attachment scanning needs an absolute ClamAV socket path')
         data_directory = self.upload_directory.resolve()
-        for key_file in (self.data_key_file, self.backup_key_file):
+        for key_file in (self.data_key_file, self.backup_key_file, self.push_key_file):
             if key_file is not None and (
                 not key_file.is_absolute() or key_file.resolve().is_relative_to(data_directory)
             ):
@@ -77,6 +78,8 @@ class Settings(BaseSettings):
             )
             if not sqlite_file and endpoint.drivername != "postgresql+psycopg":
                 raise ValueError("Production requires file-backed SQLite or PostgreSQL via psycopg")
+        if self.push_key_file and (not self.web_origins or not self.web_origins[0].startswith('https://')):
+            raise ValueError("Push requires an HTTPS origin")
         return self
 
     @property

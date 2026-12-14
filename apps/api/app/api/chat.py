@@ -10,7 +10,8 @@ from app.db.account_lock import lock_account_writes
 from app.db.base import utc_now
 from app.models.account import User
 from app.schemas.chat import (
-    ConversationResponse, EditMessage, MessagePage, MessageResponse, NewDirect, NewMessage, Person, ReadMessage,
+    ConversationResponse, EditMessage, MessagePage, MessageResponse, MessageSearch, NewDirect, NewMessage, Person,
+    ReadMessage,
 )
 from app.services import chat
 from app.services.auth import session_user
@@ -62,9 +63,16 @@ def create_direct(
 @router.get("/conversations/{conversation_id}/messages", response_model=MessagePage)
 def read_history(
     db: Db, actor: ChatUser, conversation_id: UUID,
-    before: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 40,
+    before: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 40, include_recalled: bool = False,
 ):
-    return chat.history(db, chat.require_member(db, conversation_id, actor.id), before, limit)
+    return chat.history(db, chat.require_member(db, conversation_id, actor.id), before, limit,
+                        include_recalled=include_recalled)
+
+
+@router.post("/conversations/{conversation_id}/messages/search", response_model=MessagePage)
+def search_messages(request: Request, db: Db, actor: ChatUser, conversation_id: UUID, fields: MessageSearch):
+    check_origin(request)
+    return chat.search_messages(db, chat.require_member(db, conversation_id, actor.id), fields.before, fields.query)
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=MessageResponse, status_code=201)
@@ -83,8 +91,9 @@ def create_message(
 
 
 @router.get("/conversations/{conversation_id}/messages/{message_id}", response_model=MessageResponse)
-def read_message(db: Db, actor: ChatUser, conversation_id: UUID, message_id: UUID):
-    item = chat.require_visible(db, chat.require_member(db, conversation_id, actor.id), message_id)
+def read_message(db: Db, actor: ChatUser, conversation_id: UUID, message_id: UUID, include_recalled: bool = False):
+    item = chat.require_visible(db, chat.require_member(db, conversation_id, actor.id), message_id,
+                                include_recalled=include_recalled)
     return chat.message_response(db, item, db.get(User, item.sender_id), actor.id)
 
 

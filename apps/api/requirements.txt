@@ -10,4 +10,5 @@ python-multipart>=0.0.26,<1
 pillow>=12.2,<14
 olefile>=0.47,<1
 PyNaCl>=1.6.2,<2
+pywebpush==2.5.0
 pywin32>=311,<400; sys_platform == "win32"

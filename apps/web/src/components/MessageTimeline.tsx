@@ -1,4 +1,4 @@
-import { Ellipsis, MessagesSquare } from 'lucide-react'
+import { ArrowDown, Ellipsis, MessagesSquare } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
@@ -18,8 +18,9 @@ interface Props {
   loadingOlder?: boolean
   onRead?: (messageId: string) => void
   onRemoveAttachment?: (messageId: string, attachmentId: string) => void
-  onAction?: (action: 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) => void
+  onAction?: (action: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) => void
   onLocate?: (id: string) => void
+  unreadId?: string
 }
 
 const empty: readonly ChatMessage[] = []
@@ -27,7 +28,7 @@ const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long' })
 
 export function MessageTimeline({
   conversation, accountId, messages = conversation?.messages ?? empty,
-  loading, error, onRetry, onOlder, loadingOlder, onRead, onRemoveAttachment, onAction, onLocate,
+  loading, error, onRetry, onOlder, loadingOlder, onRead, onRemoveAttachment, onAction, onLocate, unreadId,
 }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
@@ -35,6 +36,8 @@ export function MessageTimeline({
   const previousLast = useRef<string>(null)
   const anchor = useRef<{ item: Element; top: number; first: string }>(null)
   const last = messages.at(-1)
+  const lastAvailable = messages.filter(message => !message.recalled).at(-1)?.id
+  const [atEnd, setAtEnd] = useState(true)
   const [menuId, setMenuId] = useState<string>()
   const [recalling, setRecalling] = useState(false)
   const hold = useRef<{ id: number; x: number; y: number }>(null)
@@ -59,10 +62,11 @@ export function MessageTimeline({
 
   const checkRead = useCallback(() => {
     const panel = body.current
-    if (!panel || !last) return
+    if (!panel) return
     pinned.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72
-    if (pinned.current && document.visibilityState === 'visible') onRead?.(last.id)
-  }, [last, onRead])
+    setAtEnd(pinned.current)
+    if (pinned.current && lastAvailable && document.visibilityState === 'visible') onRead?.(lastAvailable)
+  }, [lastAvailable, onRead])
 
   useLayoutEffect(() => {
     const panel = body.current
@@ -72,13 +76,15 @@ export function MessageTimeline({
       const currentTop = previousAnchor.item.getBoundingClientRect().top - panel.getBoundingClientRect().top
       panel.scrollTop += currentTop - previousAnchor.top
       anchor.current = null
+    } else if (!previousLast.current && unreadId) {
+      document.getElementById(`message-${unreadId}`)?.scrollIntoView({ block: 'start' })
     } else if (pinned.current || (last.sender.id === accountId && last.id !== previousLast.current)) {
       panel.scrollTop = panel.scrollHeight
     }
     if (!loadingOlder) anchor.current = null
     previousLast.current = last.id
     checkRead()
-  }, [messages, last, accountId, loadingOlder, checkRead])
+  }, [messages, last, accountId, loadingOlder, checkRead, unreadId])
 
   useEffect(() => {
     document.addEventListener('visibilitychange', checkRead)
@@ -117,6 +123,7 @@ export function MessageTimeline({
   }
 
   return (
+    <div className="timeline-frame">
     <div ref={body} className="chat-body chat-history" role="region" aria-label="Dòng tin nhắn" tabIndex={0}
       onScroll={checkRead}>
       {(onOlder || error) && <div className="history-toolbar">
@@ -136,10 +143,11 @@ export function MessageTimeline({
           return (
             <li className="message-entry" key={message.id} id={`message-${message.id}`}>
               {newDay && <div className="message-day"><time dateTime={message.sentAt}>{dateLabel.format(date)}</time></div>}
+              {message.id === unreadId && <div className="unread-divider">Tin nhắn chưa đọc</div>}
               <div className={own ? 'message message-own' : 'message'}
-                onContextMenu={event => { if (onAction) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
+                onContextMenu={event => { if (onAction && !message.recalled) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
                 onPointerDown={event => {
-                  if (!onAction || event.pointerType !== 'touch' || (event.target as Element).closest('button')) return
+                  if (!onAction || message.recalled || event.pointerType !== 'touch' || (event.target as Element).closest('button')) return
                   cancelHold()
                   hold.current = { id: window.setTimeout(() => openMenu(message.id), 520), x: event.clientX, y: event.clientY }
                 }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
@@ -152,9 +160,10 @@ export function MessageTimeline({
                   <strong>{own ? 'Bạn' : message.sender.name}</strong>
                   <MessageTime sentAt={message.sentAt} />
                   {message.editedAt && <span className="muted">Đã chỉnh sửa</span>}
-                  {onAction && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
+                  {onAction && !message.recalled && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
                     onClick={() => openMenu(message.id)}><Ellipsis size={16} aria-hidden="true" /></button>}
                 </div>
+                {message.recalled && <p className="message-recalled">Tin nhắn đã được thu hồi</p>}
                 {message.forwarded && <span className="muted">Đã chuyển tiếp</span>}
                 {message.reply ? <button type="button" className="message-quote" onClick={() => onLocate?.(message.reply!.id)}>
                   <strong>{message.reply.sender}</strong><span>{message.reply.content || 'Tệp đính kèm'}</span>
@@ -178,13 +187,21 @@ export function MessageTimeline({
           <footer><button type="button" className="secondary-button" onClick={() => setRecalling(false)}>Quay lại</button>
             <button type="button" className="primary-button danger-button" onClick={() => act('recall')}>Thu hồi</button></footer>
         </> : <div className="message-actions">
-          <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
-          <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
-          {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
-          <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
-          {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => setRecalling(true)}>Thu hồi với mọi người</button>}
+          {menu.text && <button type="button" className="secondary-button" onClick={() => act('copy')}>Sao chép</button>}
+          {!menu.recalled && <>
+            <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
+            <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
+            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
+            <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
+            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => setRecalling(true)}>Thu hồi với mọi người</button>}
+          </>}
         </div>}
       </GroupDialog>}
+    </div>
+    {!atEnd && <button className="secondary-button jump-latest" onClick={() =>
+      body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' })}>
+      <ArrowDown size={17} aria-hidden="true" /> Tin mới nhất
+    </button>}
     </div>
   )
 }

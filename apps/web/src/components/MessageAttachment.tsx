@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, FileArchive, FileSpreadsheet, FileText, Image, Trash2, X } from 'lucide-react'
+import { Download, FileArchive, FileSpreadsheet, FileText, Image, Play, Trash2, X } from 'lucide-react'
 import type { Attachment } from '../types/chat'
 import { attachmentError, deleteAttachment, downloadAttachment, fileSize, previewUrl } from '../services/attachments'
 
@@ -19,9 +19,10 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const download = useRef<AbortController>(null)
   const isImage = file.mime_type.startsWith('image/')
+  const isVideo = file.mime_type === 'video/mp4'
   const Icon = isImage ? Image : file.file_extension === 'zip' ? FileArchive
     : ['xls', 'xlsx'].includes(file.file_extension) ? FileSpreadsheet : FileText
-  const url = isImage && !file.deleted_at ? previewUrl(file.id) : undefined
+  const url = (isImage || isVideo) && !file.deleted_at ? previewUrl(file.id) : undefined
   const title = dialog === 'preview' ? file.original_filename : 'Gỡ tệp đính kèm'
 
   useEffect(() => {
@@ -64,7 +65,8 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
       {url && !imageUnavailable && (
         <button type="button" className="attachment-thumbnail"
           aria-label={`Xem trước ${file.original_filename}`} onClick={() => { setError(''); setDialog('preview') }}>
-          <img src={url} loading="lazy" alt={file.original_filename} onError={() => setImageUnavailable(true)} />
+          {isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
+            : <img src={url} loading="lazy" alt={file.original_filename} onError={() => setImageUnavailable(true)} />}
         </button>
       )}
       <div className="attachment-file-row">
@@ -101,8 +103,10 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
               onClick={() => setDialog(null)}><X size={20} aria-hidden="true" /></button>
           </header>
           {dialog === 'preview'
-            ? url && <img className="attachment-preview" src={url} alt={file.original_filename}
-              onError={() => setError('Không thể tải ảnh xem trước.')} />
+            ? url && (isVideo ? <video className="attachment-preview" src={url} controls playsInline preload="metadata"
+              aria-label={file.original_filename} onError={() => setError('Không thể phát video.')} />
+              : <img className="attachment-preview" src={url} alt={file.original_filename}
+                onError={() => setError('Không thể tải ảnh xem trước.')} />)
             : <p className="dialog-description">Tệp sẽ không còn tải được trong hội thoại.</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {dialog === 'preview' && notice && <p className="dialog-description muted" role="status">{notice}</p>}
