@@ -1,0 +1,13 @@
+[Unit]
+Description=Check SecureChat Lite disk and RAM thresholds
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=securechat-lite
+Group=securechat-lite
+ExecStart=/bin/sh /opt/securechat-lite/current/deploy/linux/check-resources.sh
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

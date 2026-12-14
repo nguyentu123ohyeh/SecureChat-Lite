@@ -1,0 +1,138 @@
+"""Run the Day 13 browser regression against a fresh, synthetic local instance."""
+
+import argparse
+import contextlib
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+from uuid import uuid4
+
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / 'apps/api'
+WEB = ROOT / 'apps/web'
+
+
+def unused_port() -> int:
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        return listener.getsockname()[1]
+
+
+class Site:
+    def __init__(self, origin: str):
+        self.origin = origin
+        jar = http.cookiejar.CookieJar()
+        self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    def post(self, route: str, body: dict) -> dict:
+        request = urllib.request.Request(self.origin + '/api/' + route, json.dumps(body).encode(), {
+            'Content-Type': 'application/json', 'Origin': self.origin,
+        })
+        with self.client.open(request, timeout=8) as response:
+            return json.load(response)
+
+
+def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        if any(process.poll() is not None for process in processes):
+            raise RuntimeError('Test server exited before the health check')
+        try:
+            with urllib.request.urlopen(origin + '/api/health', timeout=1) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            time.sleep(0.2)
+    raise RuntimeError('Test server health check timed out')
+
+
+def run(browser: str, dist: Path) -> int:
+    python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
+    directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
+    directory.mkdir(parents=True)
+    backend, frontend = unused_port(), unused_port()
+    while backend == frontend:
+        frontend = unused_port()
+    origin = f'http://127.0.0.1:{frontend}'
+    database = directory / 'synthetic.sqlite3'
+    env = {key: value for key, value in os.environ.items() if not key.startswith(('SECURECHAT_', 'VITE_'))}
+    env.update({
+        'PYTHONDONTWRITEBYTECODE': '1', 'SECURECHAT_ENVIRONMENT': 'development',
+        'SECURECHAT_DATABASE_URL': 'sqlite+pysqlite:///' + database.as_posix(), 'SECURECHAT_SQLITE_PATH': str(database),
+        'SECURECHAT_UPLOADS_PATH': str(directory / 'uploads'), 'SECURECHAT_DATA_KEY_FILE': str(directory / 'keys/data.json'),
+        'SECURECHAT_ATTACHMENT_SCANNING': 'disabled', 'SECURECHAT_WEB_ORIGINS': json.dumps([origin]),
+        'SECURECHAT_DEV_API_TARGET': f'http://127.0.0.1:{backend}',
+    })
+    admin = {'username': 'fixture-admin', 'password': secrets.token_urlsafe(24)}
+    bootstrap = '''
+import json, sys
+from sqlalchemy.orm import Session
+from app.cli import bootstrap_admin
+from app.core.config import Settings
+from app.db.session import build_engine
+with Session(build_engine(Settings())) as db:
+    account = json.load(sys.stdin)
+    assert bootstrap_admin(db, account['username'], 'Fixture Admin', account['password'])
+'''
+    subprocess.run([python, '-m', 'app.core.keyring', 'data', env['SECURECHAT_DATA_KEY_FILE']], cwd=API, env=env, check=True)
+    subprocess.run([python, '-m', 'alembic', 'upgrade', 'head'], cwd=API, env=env, check=True)
+    subprocess.run([python, '-c', bootstrap], input=json.dumps(admin).encode(), cwd=API, env=env, check=True)
+    workers = []
+    api_log = (directory / 'api-startup.log').open('wb')
+    web_log = (directory / 'web-startup.log').open('wb')
+    try:
+        workers.append(subprocess.Popen([python, '-m', 'uvicorn', 'app.main:create_app', '--factory', '--port', str(backend),
+                                         '--ws', 'websockets-sansio', '--no-access-log'], cwd=API, env=env,
+                                        stdout=api_log, stderr=subprocess.STDOUT))
+        workers.append(subprocess.Popen(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', str(frontend),
+                                         '--outDir', str(dist)], cwd=WEB, env=env,
+                                        stdout=web_log, stderr=subprocess.STDOUT))
+        try:
+            wait_for_health(origin, workers)
+        except RuntimeError:
+            print(f'Test server startup logs: {directory.relative_to(ROOT)}')
+            raise
+        site = Site(origin)
+        site.post('auth/login', admin)
+        accounts = [
+            {'username': name, 'password': secrets.token_urlsafe(24), 'label': label}
+            for name, label in [('fixture-alice', 'Thiết bị A'), ('fixture-bob', 'Thiết bị B')]
+        ]
+        ids = [site.post('admin/users', {'username': item['username'], 'password': item['password'],
+                                        'display_name': item['label']})['id'] for item in accounts]
+        alice = Site(origin)
+        alice.post('auth/login', {key: accounts[0][key] for key in ('username', 'password')})
+        alice.post('conversations/direct', {'user_id': ids[1]})
+        group = 'Nhóm E2E Day 13'
+        alice.post('groups', {'name': group, 'member_ids': [ids[1]]})
+        with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
+            fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}
+            return subprocess.run(['node', 'tests/day13-e2e.mjs'], cwd=WEB, input=json.dumps(fixture).encode(), timeout=180).returncode
+    finally:
+        for worker in workers:
+            with contextlib.suppress(OSError):
+                worker.terminate()
+        for worker in workers:
+            try:
+                worker.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait(timeout=5)
+        api_log.close()
+        web_log.close()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--browser', choices=('chrome', 'msedge'), default='chrome')
+    parser.add_argument('--dist', type=Path, default=WEB / 'dist')
+    options = parser.parse_args()
+    raise SystemExit(run(options.browser, options.dist.resolve()))

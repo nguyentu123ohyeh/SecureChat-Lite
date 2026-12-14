@@ -1,0 +1,190 @@
+import { Ellipsis, MessagesSquare } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ChatMessage, Conversation } from '../types/chat'
+import { Avatar } from './Avatar'
+import { MessageTime } from './MessageTime'
+import { MessageAttachment } from './MessageAttachment'
+import { GroupDialog } from './GroupDialog'
+import '../styles/attachments.css'
+
+interface Props {
+  conversation?: Conversation
+  accountId: string
+  messages?: readonly ChatMessage[]
+  loading?: boolean
+  error?: string
+  onRetry?: () => void
+  onOlder?: () => void
+  loadingOlder?: boolean
+  onRead?: (messageId: string) => void
+  onRemoveAttachment?: (messageId: string, attachmentId: string) => void
+  onAction?: (action: 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) => void
+  onLocate?: (id: string) => void
+}
+
+const empty: readonly ChatMessage[] = []
+const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long' })
+
+export function MessageTimeline({
+  conversation, accountId, messages = conversation?.messages ?? empty,
+  loading, error, onRetry, onOlder, loadingOlder, onRead, onRemoveAttachment, onAction, onLocate,
+}: Props) {
+  const body = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  const pinned = useRef(true)
+  const previousLast = useRef<string>(null)
+  const anchor = useRef<{ item: Element; top: number; first: string }>(null)
+  const last = messages.at(-1)
+  const [menuId, setMenuId] = useState<string>()
+  const [recalling, setRecalling] = useState(false)
+  const hold = useRef<{ id: number; x: number; y: number }>(null)
+  const menu = messages.find(message => message.id === menuId)
+
+  function cancelHold() {
+    window.clearTimeout(hold.current?.id)
+    hold.current = null
+  }
+
+  useEffect(() => () => window.clearTimeout(hold.current?.id), [])
+
+  function openMenu(id: string) {
+    setRecalling(false)
+    setMenuId(id)
+  }
+
+  function act(action: Parameters<NonNullable<Props['onAction']>>[0]) {
+    if (menu) onAction?.(action, menu)
+    setMenuId(undefined)
+  }
+
+  const checkRead = useCallback(() => {
+    const panel = body.current
+    if (!panel || !last) return
+    pinned.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72
+    if (pinned.current && document.visibilityState === 'visible') onRead?.(last.id)
+  }, [last, onRead])
+
+  useLayoutEffect(() => {
+    const panel = body.current
+    if (!panel || !last) return
+    const previousAnchor = anchor.current
+    if (previousAnchor && previousAnchor.first !== messages[0].id && panel.contains(previousAnchor.item)) {
+      const currentTop = previousAnchor.item.getBoundingClientRect().top - panel.getBoundingClientRect().top
+      panel.scrollTop += currentTop - previousAnchor.top
+      anchor.current = null
+    } else if (pinned.current || (last.sender.id === accountId && last.id !== previousLast.current)) {
+      panel.scrollTop = panel.scrollHeight
+    }
+    if (!loadingOlder) anchor.current = null
+    previousLast.current = last.id
+    checkRead()
+  }, [messages, last, accountId, loadingOlder, checkRead])
+
+  useEffect(() => {
+    document.addEventListener('visibilitychange', checkRead)
+    return () => document.removeEventListener('visibilitychange', checkRead)
+  }, [checkRead])
+
+  function older() {
+    const panel = body.current
+    if (panel && list.current) {
+      const top = panel.getBoundingClientRect().top
+      const item = Array.from(list.current.children).find(child => child.getBoundingClientRect().bottom > top)
+      if (item) anchor.current = { item, top: item.getBoundingClientRect().top - top, first: messages[0].id }
+    }
+    onOlder?.()
+  }
+
+  if (!messages.length) {
+    return (
+      <div className="chat-body chat-body-empty">
+        <div className="chat-empty">
+          <div className="empty-mark" aria-hidden="true"><MessagesSquare size={36} strokeWidth={1.5} /></div>
+          {loading ? <p role="status">Đang tải tin nhắn…</p> : error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button type="button" className="secondary-button" onClick={onRetry}>Thử lại</button>
+            </>
+          ) : (
+            <>
+              <h3>{conversation ? 'Chưa có tin nhắn' : 'Chưa chọn hội thoại'}</h3>
+              <p>{conversation ? 'Nhập tin nhắn để bắt đầu trò chuyện.' : 'Chọn một hội thoại để xem tin nhắn.'}</p>
+            </>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={body} className="chat-body chat-history" role="region" aria-label="Dòng tin nhắn" tabIndex={0}
+      onScroll={checkRead}>
+      {(onOlder || error) && <div className="history-toolbar">
+        {error && <p role="alert">{error}</p>}
+        {onOlder ? (
+          <button type="button" className="secondary-button" onClick={older} disabled={loadingOlder}>
+            {loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ'}
+          </button>
+        ) : <button type="button" className="secondary-button" onClick={onRetry}>Thử lại</button>}
+      </div>}
+      <ol className="message-list" ref={list}>
+        {messages.map((message, index) => {
+          const own = message.sender.id === accountId
+          const date = new Date(message.sentAt)
+          const previous = messages[index - 1]
+          const newDay = !previous || new Date(previous.sentAt).toDateString() !== date.toDateString()
+          return (
+            <li className="message-entry" key={message.id} id={`message-${message.id}`}>
+              {newDay && <div className="message-day"><time dateTime={message.sentAt}>{dateLabel.format(date)}</time></div>}
+              <div className={own ? 'message message-own' : 'message'}
+                onContextMenu={event => { if (onAction) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
+                onPointerDown={event => {
+                  if (!onAction || event.pointerType !== 'touch' || (event.target as Element).closest('button')) return
+                  cancelHold()
+                  hold.current = { id: window.setTimeout(() => openMenu(message.id), 520), x: event.clientX, y: event.clientY }
+                }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+                onPointerMove={event => {
+                  if (hold.current && Math.hypot(hold.current.x - event.clientX, hold.current.y - event.clientY) > 9) cancelHold()
+                }}>
+              <Avatar name={message.sender.name} src={message.sender.avatarUrl} />
+              <div className="message-content">
+                <div className="message-meta">
+                  <strong>{own ? 'Bạn' : message.sender.name}</strong>
+                  <MessageTime sentAt={message.sentAt} />
+                  {message.editedAt && <span className="muted">Đã chỉnh sửa</span>}
+                  {onAction && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
+                    onClick={() => openMenu(message.id)}><Ellipsis size={16} aria-hidden="true" /></button>}
+                </div>
+                {message.forwarded && <span className="muted">Đã chuyển tiếp</span>}
+                {message.reply ? <button type="button" className="message-quote" onClick={() => onLocate?.(message.reply!.id)}>
+                  <strong>{message.reply.sender}</strong><span>{message.reply.content || 'Tệp đính kèm'}</span>
+                </button> : message.hasReply && <span className="muted">Trả lời tin nhắn</span>}
+                {message.text && <p>{message.text}</p>}
+                {!!message.attachments?.length && <div className="message-attachments">
+                  {message.attachments.map(file => <MessageAttachment key={file.id} file={file}
+                    own={file.uploader_id === accountId}
+                    onRemoved={attachmentId => onRemoveAttachment?.(message.id, attachmentId)} />)}
+                </div>}
+              </div>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      {menu && <GroupDialog title={recalling ? 'Thu hồi tin nhắn?' : 'Thao tác tin nhắn'} pending={false}
+        onClose={() => setMenuId(undefined)}>
+        {recalling ? <>
+          <p className="dialog-description">Tin nhắn sẽ biến mất trong ứng dụng. Các bản sao đã lưu hoặc tải xuống vẫn có thể tồn tại.</p>
+          <footer><button type="button" className="secondary-button" onClick={() => setRecalling(false)}>Quay lại</button>
+            <button type="button" className="primary-button danger-button" onClick={() => act('recall')}>Thu hồi</button></footer>
+        </> : <div className="message-actions">
+          <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
+          <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
+          {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
+          <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
+          {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => setRecalling(true)}>Thu hồi với mọi người</button>}
+        </div>}
+      </GroupDialog>}
+    </div>
+  )
+}

@@ -1,0 +1,65 @@
+.conversation-section-heading { display: flex; min-height: 25px; align-items: center; justify-content: space-between; }
+.conversation-section-heading .group-create-button { width: 31px; height: 31px; margin-right: 3px; }
+
+.group-dialog { width: min(490px, calc(100% - 24px)); }
+.group-dialog textarea {
+  width: 100%;
+  min-height: 62px;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+.group-dialog .search-field input { padding: 0; border: 0; background: transparent; }
+.group-dialog-note { padding-block: 4px; color: var(--text-secondary); font-size: .79rem; line-height: 1.45; }
+.group-selection, .group-person-results, .group-roster { list-style: none; padding: 0; margin: 0; }
+.group-selection { display: flex; flex-wrap: wrap; gap: 5px; }
+.group-selection button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--selected);
+  color: var(--text-primary);
+  font-size: .82rem;
+}
+.group-person-results { max-height: 180px; overflow: auto; overscroll-behavior: contain; }
+.group-person-results .conversation { min-height: 42px; padding: 4px 6px; }
+.group-person-results .conversation[aria-pressed="true"] { background: var(--selected); }
+.group-person-results .avatar, .group-roster .avatar { width: 31px; height: 31px; font-size: .71rem; }
+
+.group-info .group-info-card {
+  display: grid;
+  width: min(388px, calc(100% - 24px));
+  max-height: calc(100dvh - var(--app-header-height) - 20px);
+  gap: 9px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.group-info:not([open]) .group-info-card { display: none; }
+.group-info-header, .group-roster-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.group-info-header h3, .group-roster-heading h4 { margin: 0; }
+.group-info-header .icon-button, .group-roster-heading .icon-button { width: 32px; height: 32px; }
+.group-description { white-space: pre-wrap; }
+.group-roster-heading { margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--border); }
+.group-roster-heading h4 { font-size: .88rem; }
+.group-roster li { display: flex; min-width: 0; align-items: center; gap: 7px; padding-block: 6px; border-bottom: 1px solid var(--border); }
+.group-member-name { display: grid; flex: 1; min-width: 0; gap: 2px; overflow-wrap: anywhere; font-size: .81rem; }
+.group-member-name span { color: var(--text-secondary); font-size: .72rem; }
+.group-roster .icon-button { width: 29px; height: 31px; }
+.group-roster select {
+  width: min(29%, 101px);
+  min-height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--input-surface);
+  color: var(--text-primary);
+  font-size: .73rem;
+}
+.group-info-action { display: inline-flex; width: fit-content; align-items: center; gap: 6px; min-height: 34px; font-size: .8rem; }
+.group-info-action:disabled { opacity: .6; }

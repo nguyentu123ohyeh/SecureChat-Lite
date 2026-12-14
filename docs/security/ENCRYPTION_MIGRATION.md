@@ -1,0 +1,13 @@
+# Chuyển dữ liệu legacy sang bản làm việc mã hóa
+
+Day 9 tái sử dụng cột `messages.content` và khóa blob hiện có nên Alembic vẫn ở `0006_login_throttle`. Quy trình offline tạo SQLite thay thế bằng `VACUUM INTO` sau chuyển nội dung và mã hóa blob. Dữ liệu nguồn là chỉ đọc. Backend mới yêu cầu keyring và từ chối tin nhắn còn plaintext. Bản mặc định trong workspace tiếp tục ở `0005` và giữ nguyên hash.
+
+Day 10 nâng head lên `0007_attachment_scans`. Khi làm theo quy trình trên release Day 10, bước `alembic upgrade head` cần áp dụng đến `0007` trên bản làm việc cách ly. [Triển khai](../DEPLOYMENT.md)
+
+1. Dừng ghi trên instance legacy và bảo toàn một cặp nhất quán gồm SQLite cùng upload tree. Nếu dùng WAL, lấy snapshot bằng SQLite Online Backup API có kiểm soát, không chỉ chép tệp `.sqlite3` của instance đang ghi. Đặt bản làm việc trong thư mục có ACL riêng. Giữ bản gốc và các backup cũ ở kho riêng.
+2. Trỏ `SECURECHAT_SQLITE_PATH` và `SECURECHAT_UPLOADS_PATH` vào bản làm việc. Nếu dùng `SECURECHAT_DATABASE_URL`, biến đó được ưu tiên. Chạy `alembic upgrade head` và `alembic check` trên bản làm việc trước khi chạy `python -m app.encrypt_legacy <new-directory>`. Đặt `SECURECHAT_DATA_KEY_FILE` rõ ràng. Đích mới phải nằm ngoài upload tree nguồn.
+3. Migration chụp bản làm việc vào staging riêng, chuyển các hàng theo batch, kiểm tệp legacy theo byte và SHA-256, rồi tạo SQLite sạch bằng `VACUUM INTO`. Công cụ xác minh DB, khóa ngoại, tin nhắn và blob trước khi công bố `migration.complete`. Nội dung legacy có tiền tố trông giống bản mã hợp lệ cần được phân loại khi công cụ từ chối tự động chuyển.
+4. Chỉ chọn đích có `migration.complete`. Chạy `alembic check`, SQLite `integrity_check` và `foreign_key_check` trên đích. Khởi động instance cách ly dùng cả DB và uploads của đích. Kiểm tra Admin, Member, khóa phiên, quyền nhóm, lịch sử, và tệp tải khớp checksum. Đối chiếu bản mã từ DB, WAL, SHM và kho tệp với marker giả đã biết.
+5. Khi có phê duyệt đổi dữ liệu thật, dừng instance, lưu cấu hình cũ và chuyển **đồng thời** đường dẫn DB, uploads và keyring. Nếu xử lý dở, giữ nguồn và dùng một đích mới để thử lại. Để quay lui trước khi phát sinh ghi mới, dùng cặp nguồn và release legacy đã lưu. Nếu đã có ghi mới, đóng băng ghi và đối soát dữ liệu trước khi quay lui để tránh mất thay đổi.
+
+SQLite nguồn, WAL/SHM cũ, backup cũ và staging còn lại sau mất điện có thể chứa plaintext. Giữ ACL private, theo dõi staging gián đoạn và xử lý bản legacy theo retention được phê duyệt. `VACUUM INTO` xây dựng tệp thay thế và không phải bằng chứng xóa an toàn trên SSD. [SQLite VACUUM](https://sqlite.org/lang_vacuum.html) · [Quyền lưu trữ](STORAGE_PERMISSIONS.md)

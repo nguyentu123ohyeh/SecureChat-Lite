@@ -1,0 +1,7 @@
+# Kế hoạch triển khai Day 9 để review
+
+1. **Chốt mục tiêu bảo mật.** Chủ dự án duyệt phạm vi mã hóa, quyền operator, thời hạn giữ plaintext lịch sử, phục hồi khóa và yêu cầu E2EE. Giữ SC-03 mở đến khi kiểm chứng thiết kế trên dữ liệu giả. [Thiết kế mã hóa](DATA_ENCRYPTION_PLAN.md)
+2. **Thử mã hóa và backup.** Thực hiện PoC bằng thư viện đã review, khóa tách vai trò, migration ở thư mục cách ly, test mất khóa và rollback. Sau review đặc tả mới thay đổi schema Alembic. [Kế hoạch khắc phục](REMEDIATION_PLAN.md)
+3. **Chuẩn bị antivirus.** Đánh giá `clamd` qua socket riêng, dùng `INSTREAM` sau file validation và trước khi commit/publish, với timeout và giới hạn size phù hợp chính sách upload. Lỗi, timeout hoặc phát hiện mẫu phải chặn công bố. Kiểm thử trước bằng adapter giả và các fixture vô hại. Chốt xử lý tệp, cập nhật định nghĩa và telemetry với người vận hành. [ClamAV](https://docs.clamav.net/manual/Usage/ClamdProtocol.html)
+4. **Hoàn thiện lưu trữ vận hành.** Xác thực nguồn bundle, mã hóa bản lưu ngoài máy, kiểm quota và retention, triển khai đối chiếu orphan ở chế độ chỉ đọc. Chạy restore và rotation trong một instance tách biệt. [Quyền lưu trữ](STORAGE_PERMISSIONS.md)
+5. **Nghiệm thu môi trường đích khi được cấp quyền.** Kiểm user dịch vụ, proxy, chứng chỉ TLS/WSS, bảo mật cookie, tải, nhật ký và test desktop/điện thoại thật. Chạy lại các gate trước khi thêm dữ liệu thật. [Checklist](PRODUCTION_SECURITY_CHECKLIST.md)

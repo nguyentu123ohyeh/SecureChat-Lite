@@ -1,0 +1,9 @@
+[Unit]
+Description=Schedule SecureChat Lite encrypted backups
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

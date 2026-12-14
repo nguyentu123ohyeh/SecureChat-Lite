@@ -1,0 +1,319 @@
+from datetime import datetime, timedelta
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.core.encryption import open_message, seal_message
+from app.db.base import utc_now
+from app.models.account import User
+from app.models.chat import Conversation, ConversationMember, GroupInfo, HiddenMessage, Message
+from app.schemas.attachments import AttachmentResponse
+from app.schemas.chat import (
+    ConversationResponse, DirectConversationResponse, GroupConversationResponse, GroupSummary,
+    MessagePage, MessageResponse, NewMessage, Person, ReplyPreview,
+)
+
+SEARCH_LIMIT = 20
+SEND_LIMIT = 20
+SEND_WINDOW = timedelta(seconds=10)
+
+
+def search_people(db: Session, actor_id: UUID, term: str) -> list[User]:
+    if not term:
+        return []
+    sqlite = db.get_bind().dialect.name == "sqlite"
+    lower = func.casefold if sqlite else func.lower
+    needle = term.casefold() if sqlite else term.lower()
+    return list(db.scalars(
+        select(User)
+        .where(
+            User.id != actor_id,
+            User.is_active.is_(True),
+            or_(lower(User.username).contains(needle, autoescape=True),
+                lower(User.display_name).contains(needle, autoescape=True)),
+        )
+        .order_by(User.username)
+        .limit(SEARCH_LIMIT)
+    ))
+
+
+def open_direct(db: Session, actor_id: UUID, peer_id: UUID) -> tuple[Conversation, bool]:
+    if actor_id == peer_id:
+        raise HTTPException(status_code=422, detail="Choose another account")
+    peer = db.get(User, peer_id)
+    if peer is None or not peer.is_active:
+        raise HTTPException(status_code=404, detail="Account not found")
+    first, second = sorted((actor_id, peer_id))
+    existing = db.scalar(select(Conversation).where(
+        Conversation.first_user_id == first, Conversation.second_user_id == second,
+    ))
+    if existing:
+        return existing, False
+    conversation = Conversation(first_user_id=first, second_user_id=second)
+    db.add(conversation)
+    db.flush()
+    db.add_all([
+        ConversationMember(conversation_id=conversation.id, user_id=first),
+        ConversationMember(conversation_id=conversation.id, user_id=second),
+    ])
+    db.flush()
+    return conversation, True
+
+
+def membership(db: Session, conversation_id: UUID, user_id: UUID) -> ConversationMember | None:
+    return db.scalar(select(ConversationMember).where(
+        ConversationMember.conversation_id == conversation_id, ConversationMember.user_id == user_id,
+        ConversationMember.left_at.is_(None),
+    ))
+
+
+def require_member(db: Session, conversation_id: UUID, actor_id: UUID) -> ConversationMember:
+    member = membership(db, conversation_id, actor_id)
+    if member is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return member
+
+
+def in_membership_period(conversation_id, user_id, created_at):
+    period = aliased(ConversationMember)
+    return select(period.id).where(
+        period.conversation_id == conversation_id, period.user_id == user_id,
+        period.joined_at <= created_at, or_(period.left_at.is_(None), created_at < period.left_at),
+    ).exists()
+
+
+def not_hidden(message_id, user_id):
+    return ~select(HiddenMessage.message_id).where(
+        HiddenMessage.message_id == message_id, HiddenMessage.user_id == user_id,
+    ).exists()
+
+
+def visible_message(db: Session, member: ConversationMember, message_id: UUID) -> Message | None:
+    return db.scalar(select(Message).join(Conversation, Conversation.id == Message.conversation_id).where(
+        Message.id == message_id, Message.conversation_id == member.conversation_id, Message.deleted_at.is_(None),
+        not_hidden(Message.id, member.user_id),
+        or_(Conversation.type == "direct", in_membership_period(Message.conversation_id, member.user_id, Message.created_at)),
+    ))
+
+
+def require_visible(db: Session, member: ConversationMember, message_id: UUID) -> Message:
+    message = visible_message(db, member, message_id)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return message
+
+
+def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None) -> MessageResponse:
+    reply = None
+    if message.reply_to_id:
+        member = membership(db, message.conversation_id, viewer_id or sender.id)
+        original = visible_message(db, member, message.reply_to_id) if member else None
+        if original:
+            content = open_message(db.info['data_keys'], original.id, original.conversation_id, original.content)
+            reply = ReplyPreview(
+                id=original.id, sender=Person.model_validate(db.get(User, original.sender_id)),
+                content=content[:240],
+            )
+    return MessageResponse(
+        id=message.id, conversation_id=message.conversation_id, sender=Person.model_validate(sender),
+        content=open_message(db.info['data_keys'], message.id, message.conversation_id, message.content),
+        created_at=message.created_at, edited_at=message.edited_at,
+        attachments=[AttachmentResponse.model_validate(file) for file in message.attachments],
+        reply=reply, has_reply=message.reply_to_id is not None, forwarded=message.forwarded_at is not None,
+    )
+
+
+def conversations(db: Session, actor: User, only: UUID | None = None) -> list[ConversationResponse]:
+    mine = aliased(ConversationMember)
+    peer = aliased(User)
+    sender = aliased(User)
+    recent = aliased(Message)
+    unseen = aliased(Message)
+    last_id = (
+        select(recent.id)
+        .where(
+            recent.conversation_id == Conversation.id, recent.deleted_at.is_(None),
+            not_hidden(recent.id, actor.id),
+            or_(Conversation.type == "direct", in_membership_period(recent.conversation_id, actor.id, recent.created_at)),
+        )
+        .order_by(recent.created_at.desc(), recent.id.desc())
+        .limit(1)
+        .correlate(Conversation, mine)
+        .scalar_subquery()
+    )
+    unread = (
+        select(func.count())
+        .select_from(unseen)
+        .where(
+            unseen.conversation_id == Conversation.id,
+            unseen.sender_id != actor.id, unseen.deleted_at.is_(None),
+            not_hidden(unseen.id, actor.id),
+            or_(Conversation.type == "direct", in_membership_period(unseen.conversation_id, actor.id, unseen.created_at)),
+            or_(mine.last_read_at.is_(None), unseen.created_at > mine.last_read_at),
+        )
+        .correlate(Conversation, mine)
+        .scalar_subquery()
+    )
+    peer_id = case((Conversation.first_user_id == actor.id, Conversation.second_user_id), else_=Conversation.first_user_id)
+    member_count = active_member_count(Conversation.id)
+    query = (
+        select(Conversation, mine.id, peer, GroupInfo, Message, sender, unread, member_count)
+        .join(mine, (mine.conversation_id == Conversation.id) & (mine.user_id == actor.id))
+        .where(mine.left_at.is_(None))
+        .outerjoin(peer, peer.id == peer_id)
+        .outerjoin(GroupInfo, GroupInfo.conversation_id == Conversation.id)
+        .outerjoin(Message, Message.id == last_id)
+        .outerjoin(sender, sender.id == Message.sender_id)
+        .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+    )
+    if only is not None:
+        query = query.where(Conversation.id == only)
+    results: list[ConversationResponse] = []
+    for conversation, membership_id, partner, group, last, author, unread_count, size in db.execute(query):
+        last_message = message_response(db, last, author, actor.id) if last else None
+        if group:
+            results.append(GroupConversationResponse(
+                id=conversation.id, group=group_summary(group, size), membership_id=membership_id,
+                unread_count=unread_count, last_message=last_message,
+            ))
+        else:
+            results.append(DirectConversationResponse(
+                id=conversation.id, peer=Person.model_validate(partner),
+                unread_count=unread_count, last_message=last_message,
+            ))
+    return results
+
+
+def active_member_count(conversation_id):
+    return (
+        select(func.count()).select_from(ConversationMember)
+        .where(ConversationMember.conversation_id == conversation_id, ConversationMember.left_at.is_(None))
+        .correlate_except(ConversationMember).scalar_subquery()
+    )
+
+
+def group_summary(group: GroupInfo, count: int) -> GroupSummary:
+    avatar = group.avatar_url
+    if group.avatar_ciphertext:
+        avatar = f"/api/groups/{group.conversation_id}/avatar?v={group.updated_at.isoformat()}"
+    return GroupSummary(id=group.conversation_id, name=group.name, avatar_url=avatar, member_count=count)
+
+
+def history(db: Session, member: ConversationMember, before: UUID | None, limit: int) -> MessagePage:
+    group = db.get(Conversation, member.conversation_id).type == "group"
+    query = (
+        select(Message, User).join(User, User.id == Message.sender_id)
+        .join(ConversationMember, ConversationMember.conversation_id == Message.conversation_id)
+        .where(
+            ConversationMember.id == member.id, ConversationMember.left_at.is_(None),
+            Message.deleted_at.is_(None), not_hidden(Message.id, member.user_id),
+        )
+        .order_by(Message.created_at.desc(), Message.id.desc())
+        .limit(limit + 1)
+    )
+    if group:
+        query = query.where(in_membership_period(Message.conversation_id, member.user_id, Message.created_at))
+    if before is not None:
+        # A previously returned cursor stays valid when the anchor is subsequently recalled or hidden.
+        anchor_query = select(Message).where(Message.id == before, Message.conversation_id == member.conversation_id)
+        if group:
+            anchor_query = anchor_query.where(in_membership_period(Message.conversation_id, member.user_id, Message.created_at))
+        anchor = db.scalar(anchor_query)
+        if anchor is None:
+            raise HTTPException(status_code=404, detail="Message not found")
+        query = query.where(or_(
+            Message.created_at < anchor.created_at,
+            (Message.created_at == anchor.created_at) & (Message.id < anchor.id),
+        ))
+    rows = db.execute(query).all()
+    return MessagePage(
+        items=[message_response(db, message, user, member.user_id) for message, user in reversed(rows[:limit])],
+        next_before=rows[limit - 1][0].id if len(rows) > limit else None,
+    )
+
+
+def advance_conversation(conversation: Conversation, now: datetime) -> datetime:
+    # Keep messages and membership changes ordered when the wall clock moves backwards.
+    updated = max(now, conversation.updated_at + timedelta(microseconds=1))
+    conversation.updated_at = updated
+    return updated
+
+
+def send_message(
+    db: Session, conversation_id: UUID, actor: User, fields: NewMessage,
+) -> tuple[MessageResponse, bool]:
+    message, created = write_message(db, conversation_id, actor.id, fields.content, fields.client_id, reply_to_id=fields.reply_to_id)
+    return message_response(db, message, actor), created
+
+
+def write_message(
+    db: Session, conversation_id: UUID, actor_id: UUID, content: str,
+    client_id: UUID | None, *, with_files: bool = False, reply_to_id: UUID | None = None,
+    forwarded: bool = False,
+) -> tuple[Message, bool]:
+    existing = previous_message(db, conversation_id, actor_id, content, client_id, with_files=with_files,
+                                reply_to_id=reply_to_id, forwarded=forwarded)
+    if existing is not None:
+        return existing, False
+    conversation = db.get(Conversation, conversation_id)
+    if reply_to_id is not None:
+        require_visible(db, require_member(db, conversation_id, actor_id), reply_to_id)
+    now = utc_now()
+    recent = db.scalar(select(func.count()).select_from(Message).where(
+        Message.sender_id == actor_id, Message.created_at > now - SEND_WINDOW,
+    ))
+    if recent >= SEND_LIMIT:
+        raise HTTPException(status_code=429, detail="Too many messages", headers={"Retry-After": "10"})
+    identifier = uuid4()
+    message = Message(
+        id=identifier, conversation_id=conversation_id, sender_id=actor_id, client_id=client_id,
+        content=seal_message(db.info['data_keys'], identifier, conversation_id, content),
+        created_at=advance_conversation(conversation, now),
+        reply_to_id=reply_to_id, forwarded_at=now if forwarded else None,
+    )
+    db.add(message)
+    db.flush()
+    return message, True
+
+
+def previous_message(
+    db: Session, conversation_id: UUID, actor_id: UUID, content: str,
+    client_id: UUID | None, *, with_files: bool, reply_to_id: UUID | None = None, forwarded: bool = False,
+) -> Message | None:
+    member = require_member(db, conversation_id, actor_id)
+    if client_id is None:
+        return None
+    existing = db.scalar(select(Message).where(Message.sender_id == actor_id, Message.client_id == client_id))
+    if existing is not None:
+        if (
+            existing.conversation_id != conversation_id or existing.deleted_at is not None
+            or visible_message(db, member, existing.id) is None
+            or existing.reply_to_id != reply_to_id or bool(existing.forwarded_at) != forwarded
+            or open_message(db.info['data_keys'], existing.id, conversation_id, existing.content) != content
+            or bool(existing.attachments) != with_files
+        ):
+            raise HTTPException(status_code=409, detail="Message key already used")
+    return existing
+
+
+def mark_read(db: Session, member: ConversationMember, message_id: UUID) -> bool:
+    message = require_visible(db, member, message_id)
+    if member.last_read_at is not None and member.last_read_at >= message.created_at:
+        return False
+    member.last_read_at = message.created_at
+    return True
+
+
+def require_author(message: Message, actor: User) -> None:
+    if message.sender_id != actor.id:
+        raise HTTPException(status_code=403, detail="Only the sender may change this message")
+
+
+def hide_message(db: Session, member: ConversationMember, message_id: UUID) -> bool:
+    if db.get(HiddenMessage, (member.user_id, message_id)) is not None:
+        return False
+    require_visible(db, member, message_id)
+    db.add(HiddenMessage(user_id=member.user_id, message_id=message_id))
+    return True

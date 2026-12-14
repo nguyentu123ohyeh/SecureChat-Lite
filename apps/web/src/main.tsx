@@ -1,0 +1,74 @@
+import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Brand } from './components/Brand'
+import { useTheme } from './hooks/useTheme'
+import { ChatLayout } from './layouts/ChatLayout'
+import { AdminPage } from './pages/AdminPage'
+import { LoginPage } from './pages/LoginPage'
+import { getAccount } from './services/auth'
+import type { Account } from './types/chat'
+import './styles/app.css'
+
+type SessionState = { status: 'loading' | 'unavailable' } | { status: 'ready'; account: Account | null }
+
+function App() {
+  const theme = useTheme()
+  const [session, setSession] = useState<SessionState>({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [route, setRoute] = useState(() => window.location.hash)
+
+  useEffect(() => {
+    const updateRoute = () => setRoute(window.location.hash)
+    window.addEventListener('hashchange', updateRoute)
+    return () => window.removeEventListener('hashchange', updateRoute)
+  }, [])
+
+  const refreshSession = useCallback(() => {
+    getAccount().then(
+      account => setSession({ status: 'ready', account }),
+      () => setSession({ status: 'unavailable' }),
+    )
+  }, [])
+
+  useEffect(() => {
+    let current = true
+    getAccount().then(
+      account => { if (current) setSession({ status: 'ready', account }) },
+      () => { if (current) setSession({ status: 'unavailable' }) },
+    )
+    return () => { current = false }
+  }, [attempt])
+
+  if (session.status !== 'ready') {
+    return (
+      <main className="session-status">
+        <Brand />
+        {session.status === 'loading'
+          ? <p role="status">Đang tải phiên đăng nhập…</p>
+          : <>
+              <p role="alert">Không thể kết nối đến máy chủ.</p>
+              <button className="primary-button" onClick={() => {
+                setSession({ status: 'loading' })
+                setAttempt(value => value + 1)
+              }}>Thử lại</button>
+            </>}
+      </main>
+    )
+  }
+
+  if (route === '#/admin/users' || window.location.pathname === '/admin/users') {
+    if (session.account?.role === 'admin') return <AdminPage {...theme} account={session.account} refreshSession={refreshSession} />
+    if (session.account) return <main className="session-status">
+      <Brand />
+      <p role="alert">Bạn không có quyền truy cập trang quản trị.</p>
+      <a className="primary-button" href="/">Về hội thoại</a>
+    </main>
+  }
+
+  return session.account
+    ? <ChatLayout {...theme} account={session.account}
+        onLogout={() => setSession({ status: 'ready', account: null })} />
+    : <LoginPage {...theme} onLogin={account => setSession({ status: 'ready', account })} />
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

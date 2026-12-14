@@ -1,0 +1,8 @@
+[Unit]
+Description=Check SecureChat Lite resource headroom every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+
+[Install]
+WantedBy=timers.target

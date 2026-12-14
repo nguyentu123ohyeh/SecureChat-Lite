@@ -1,0 +1,19 @@
+[Unit]
+Description=SecureChat Lite encrypted backup
+
+[Service]
+Type=oneshot
+User=securechat-lite
+Group=securechat-lite
+WorkingDirectory=/opt/securechat-lite/current/apps/api
+EnvironmentFile=/etc/securechat-lite/securechat.env
+LoadCredential=backup-key:/etc/securechat-lite/backup-key.json
+Environment=SECURECHAT_BACKUP_KEY_FILE=%d/backup-key
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/securechat-lite
+ExecStart=/bin/sh /opt/securechat-lite/current/deploy/linux/backup.sh
