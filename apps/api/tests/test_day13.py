@@ -138,3 +138,4 @@ def test_auth_logs_only_outcome_counts(participants, caplog):
         alice.client.app.state.auth_telemetry.flush()
     assert 'SecureChat authentication outcomes' in caplog.text
     assert secret not in caplog.text and alice.token not in caplog.text and alice.credentials['password'] not in caplog.text
+    assert alice.token not in repr(alice) and alice.credentials['password'] not in repr(alice)

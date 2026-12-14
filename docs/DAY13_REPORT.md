@@ -1,6 +1,6 @@
 # SecureChat Lite · Báo cáo Day 13
 
-**14/12/2026 · Bản Day 13 được kiểm thử trên môi trường cách ly.** VPS `https://151.246.214.55/` vẫn phục vụ bản Day 12 cho dữ liệu giả. Chờ phiên SSH đã ghim host key để tạo backup mới, triển khai và kiểm chứng sau triển khai. Chưa nhận được nội dung báo cáo thủ công 98 ca ngày 13/12/2026, nên bảng dưới chỉ ghi các ca có ID được cung cấp và bằng chứng quan sát được.
+**14/12/2026 · Bản Day 13 đang chạy trên `https://151.246.214.55/`, chỉ phục vụ staging dữ liệu giả.** Đã xác thực SSH bằng host key ghim, kiểm backup/restore trước chuyển release, áp dụng `0008_message_actions` trên bản sao và nghiệm thu trực tiếp sau triển khai. Chưa nhận được nội dung báo cáo thủ công 98 ca ngày 13/12/2026, nên các ID dưới đây dựa trên yêu cầu và bằng chứng đã thu.
 
 Commit mã nguồn phát hành `8600722ca9edf29f9796c62045525124005017b7`. Repository chưa có commit ban đầu, nên `dbec878a716fa0d62cddb679c67ce16dee619e17` ghi bộ mã hiện có và phần triển khai Day 13. Gói `securechat-lite-day13.zip` tại `.verification/day13/final/` có SHA-256 `3195de5003d825ee6f0f50ebdc8c1a12db060cb3ca1f491bbc02e0326736f088`, đã kiểm CRC và toàn bộ 100 mục manifest.
 
@@ -17,25 +17,25 @@ Commit mã nguồn phát hành `8600722ca9edf29f9796c62045525124005017b7`. Repos
 
 Khôi phục phiên trình duyệt có thể khôi phục cả session cookie. Máy chủ web không có tín hiệu chuẩn để phân biệt trường hợp đó với reload hợp lệ. Báo cáo theo kết quả từng trình duyệt và chế độ. Thu hồi chỉ tác động trong ứng dụng, bản sao đã được tải hoặc lưu ngoài ứng dụng vẫn có thể tồn tại. [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) · [Microsoft Edge RestoreOnStartup](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/restoreonstartup)
 
-Chrome và Edge desktop đều PASS khi F5 và khi đóng hẳn rồi mở lại ở chế độ mặc định (`/api/auth/me` trả `401` sau khi mở lại). Cả hai **FAIL yêu cầu đăng nhập lại khi bật khôi phục phiên** (`200`). Safari **BLOCKED** do chưa có thiết bị thực. Chế độ mô phỏng viewport không được dùng làm bằng chứng cho Safari hoặc Chrome Android.
+Chrome và Edge desktop đều PASS khi F5 và khi đóng hẳn rồi mở lại ở chế độ mặc định (`/api/auth/me` trả `401` sau khi mở lại). Cả hai **FAIL yêu cầu đăng nhập lại khi bật khôi phục phiên** (`200`) trong local và Chrome lặp lại đúng kết quả đó trên VPS. Edge trên VPS xác minh WSS `101`, Light/Dark và viewport mô phỏng 390 × 844. Safari và Chrome Android thật **BLOCKED** do chưa có thiết bị thực.
 
 ## Bằng chứng kiểm thử
 
-Đã đo trên bản Day 12 đang phục vụ staging bằng PNG giả 4.918.158 byte. Upload 1.335 ms, trong đó 848 ms đến lúc máy kiểm thử hoàn tất ghi vào socket và 487 ms từ lúc ghi xong đến khi đọc xong phản hồi. Download 654 ms, SHA-256 khớp. Đây là một lần đo từ máy kiểm thử. Phần chờ có thể bao gồm truyền nốt dữ liệu, xử lý scanner và ghi mã hóa. Day 13 ghi thời gian theo từng pha khi upload vượt một giây để đo trên VPS sau triển khai.
+Mốc Day 12 với PNG giả 4.918.158 byte là 1.335 ms upload và 654 ms download. Hai lượt Day 13 dùng cùng byte PNG lần lượt là 10.629/695 ms và 7.398/602 ms (upload/download), cả hai khớp SHA-256. Journal ghi pha nhận dữ liệu 10.505/7.159 ms, kiểm định dạng 2/1 ms, scan 14/18 ms và lưu 26/30 ms. Pha nhận chiếm phần lớn thời gian của hai lượt đo. Cần đo thêm trên mạng khác để tìm nguyên nhân của chênh lệch với Day 12.
 
 | ID | Kết quả | Bằng chứng và giới hạn |
 | --- | --- | --- |
-| TC20 | PASS local | Giờ/phút, ngày và múi giờ cấu hình trong bài kiểm thử trình duyệt với dữ liệu giả. |
-| TC47 | PASS local | Hồi quy quyền file trực tiếp, khoảng vắng mặt, truy cập sau tham gia lại và quyền độc lập của bản forward. |
-| TC59 | PASS local | Kiểm URL quản trị trong trình duyệt và API trả `403` cho Member. |
+| TC20 | PASS staging | Chrome thật định dạng giờ/phút, ngày và múi giờ cấu hình trong bài E2E. |
+| TC47 | PASS staging | Chặn URL file với người ngoài và ẩn danh. Sau khi vào lại chỉ thấy khoảng lịch sử đã được cấp quyền. Bản tệp chuyển tiếp có quyền truy cập độc lập. |
+| TC59 | PASS staging | Chrome nhận từ chối ở URL quản trị trực tiếp và hash. API trả `403` cho Member. |
 | TC60 | BLOCKED | Trình duyệt desktop có kiểm giao diện mô phỏng 390 × 844. Cần Chrome Android trên thiết bị thật. |
-| TC70 | PASS Day 12 staging | Kết nối thực dùng TLS 1.3, SAN IP `151.246.214.55`, CA Let's Encrypt, hết hạn 01:33:44 ngày 19/12 giờ Bangkok. HTML live vẫn tải bundle Day 12 `index-C9WwKxRA.js`. |
-| TC71 | PASS local | Hồi quy nội dung mã hóa, không thấy plaintext trong bản sao DB, phản hồi qua tài khoản có quyền. |
-| TC81 | BLOCKED Day 13 staging | EICAR đã bị chặn bởi ClamAV thật trên Day 12. Day 13 chờ xác minh sau deploy. |
-| TC82 | PASS local | Kiểm log tổng hợp xác thực và phản hồi validation với mật khẩu/token tổng hợp. Nhật ký VPS Day 13 chưa kiểm. |
-| TC89 | BLOCKED Day 13 staging | Day 12 có bằng chứng tự khởi động sau reboot. Day 13 cần kiểm unit thực tế sau triển khai. |
-| TC90 | BLOCKED Day 13 staging | Day 12 đã chạy backup/restore, timer đã tự khởi động. Chưa có bằng chứng job Day 13 chạy đúng lịch. |
-| TC92 | PASS mô phỏng / BLOCKED VPS | Script đo đĩa và RAM trả mã 0 ở ngưỡng 384 MiB, phát cảnh báo và trả mã 1 ở ngưỡng 3.000 MiB với số đo RAM giả 2.048 MiB. Chờ bật timer và xác minh journal trên VPS. |
+| TC70 | PASS staging | TLS 1.3, SAN IP `151.246.214.55`, CA Let's Encrypt, hết hạn 01:33:44 ngày 19/12 giờ Bangkok. WSS `101` và bundle Day 13 `index-CoojNIAu.js` đã xác minh. |
+| TC71 | PASS staging | Ciphertext gốc của 125 tin nhắn khớp sau migration. Restore sau triển khai xác minh tin nhắn, ảnh nhóm mã hóa và file, API cho người có quyền đọc. |
+| TC81 | PASS staging | EICAR bị chặn `422`, daemon dừng thì upload trả `503`, daemon phục hồi và tệp sạch qua. |
+| TC82 | PASS trong mẫu kiểm | Test local che token/mật khẩu fixture. 34 dòng journal app và error log NGINX ở cửa sổ triển khai không khớp mẫu nhạy cảm hoặc ba mật khẩu staging hiện tại. |
+| TC89 | BLOCKED reboot Day 13 | NGINX, Uvicorn, ClamAV, firewall và timer đã kiểm sau đổi release. Chưa diễn tập reboot Day 13. |
+| TC90 | PASS thủ công / CHỜ LỊCH | Backup và restore Day 13 bằng unit thực PASS. Job tự động đầu sau chuyển release dự kiến 09:00 ngày 15/12 giờ Bangkok. |
+| TC92 | PASS staging | Timer tài nguyên được bật. Job thường thành công, bài thử ngưỡng với systemd ghi cảnh báo vào journal và trả mã 1, không làm đầy máy. |
 
 Hồi quy backend đạt **164/164**, và nhóm chức năng liên quan chạy lại **25/25** sau cập nhật quyền lịch sử. Các ca mới bao gồm forward văn bản và tệp, avatar giới hạn quyền, MP4 với mẫu cấu trúc tổng hợp, đổi mật khẩu, log và migration dữ liệu. `npm audit` trả 0 advisory cho các dependency được quét. Bộ E2E trên Chrome và Edge qua đăng nhập/F5, chặn Member vào quản trị, emoji, mốc ngày/giờ, reply/edit, reconnect qua ngắt mạng mô phỏng, forward/hide/recall, nhấn giữ mô phỏng và tải lên/xuống tệp tên Unicode với byte khớp. Lượt chạy dùng profile và dữ liệu giả, không đại diện cho chuyển Wi-Fi/4G/5G hoặc thiết bị thật.
 
@@ -52,11 +52,15 @@ Traceback ở lượt chẩn đoán đầu từng hiện thông tin đăng nhậ
 
 ## Security audit và giới hạn phát hành
 
-Baseline Day 12 gồm **151 PASS, 0 FAIL, 13 BLOCKED, 3 NOT TESTED** trên 167 kiểm soát. Day 13 chưa gán lại trạng thái chính thức của 167 kiểm soát khi chưa có lượt retest VPS. B01–B10 giữ BLOCKED theo phép thử gốc và có hồi quy phòng thủ tương ứng khi khả dụng. N04 còn bằng chứng lớp volume nhà cung cấp, N06 còn điện thoại thật, N08 còn retention, kho recovery ngoài VPS và bằng chứng timer/cảnh báo sau triển khai. N01, N02, N09 vẫn NOT TESTED theo định nghĩa gốc. E2EE chưa triển khai. Tiến trình backend được cấp quyền vẫn có thể giải mã. [Ma trận Day 12](security/SECURITY_RETEST_RESULTS.md)
+Baseline 167 kiểm soát vẫn là **151 PASS, 0 FAIL, 13 BLOCKED, 3 NOT TESTED**. Lượt kiểm Day 13 thêm bằng chứng phòng thủ và vận hành, không nâng trạng thái gốc của B01–B10, N04, N06 và N08. N04 còn bằng chứng lớp volume nhà cung cấp, N06 còn điện thoại thật, N08 còn retention, kho recovery ngoài VPS và luồng chuyển cảnh báo tới người vận hành. N01, N02, N09 vẫn NOT TESTED theo định nghĩa gốc. Yêu cầu đăng nhập lại khi khôi phục phiên là một ca nghiệm thu Day 13 riêng và **FAIL**. E2EE chưa triển khai. Tiến trình backend được cấp quyền vẫn có thể giải mã. [Ma trận Day 12](security/SECURITY_RETEST_RESULTS.md)
 
 ## Backup, triển khai và rollback
 
-Gói dùng lại frontend build cùng origin và wheelhouse CPython 3.14 từ Day 12. Migration `0008_message_actions` thêm cột/tables/index, giữ lại dữ liệu cũ. Installer kiểm SHA-256 trước giải nén, ghi lại cấu hình đang dùng, dừng riêng backend, tạo backup mã hóa mới, diễn tập restore và migration trên bản sao, rồi đổi cấu hình và symlink. Bundle nguồn, dữ liệu Day 12 và trạng thái rollback được giữ. Rollback chuyển lại cặp release và DB/uploads Day 12 đã lưu. Mọi dữ liệu phát sinh trong bản sao Day 13 còn nguyên cho đối soát. Chưa thực hiện các thao tác này trên VPS Day 13. [Installer](../deploy/linux/install-day13.sh) · [Rollback](ROLLBACK.md)
+Đã kiểm SHA-256 và manifest gói trên VPS. Installer dừng riêng backend, tạo backup mã hóa 40.256.180 byte, restore kiểm 20 tệp và thu hồi 16 phiên trong bản sao, rồi chạy migration `0008_message_actions`, `alembic check`, integrity và khóa ngoại. Sau chuyển release, DB giữ đủ 27 tài khoản, 11 hội thoại, 40 bản ghi thành viên, 125 tin nhắn và 20 hồ sơ tệp cũ. Bằng chứng API kiểm 3 định danh, 44 tin nhắn và SHA-256 của 3 tệp cũ qua tải xuống. Dữ liệu Day 12 còn nguyên cho rollback, trạng thái rollback ở `/root/securechat-day13.htnZ82Ja`.
+
+Backup Day 13 sau triển khai `snapshot-20261214T070918Z` đã restore cách ly vào `restore-day13-accepted-20261214T070919Z`, xác minh 28 tệp, ciphertext ảnh nhóm, integrity, khóa ngoại và 8 phiên bị thu hồi trong bản restore. Manifest release active đạt. [Installer](../deploy/linux/install-day13.sh) · [Rollback](ROLLBACK.md)
+
+Kiểm tra quyền Linux trên bản active xác nhận DB và keyring có mode `0600`, thư mục dữ liệu và uploads có mode `0700`. User không được cấp quyền bị chặn đọc DB/keyring, user backend không đọc được khóa backup nguồn. Mẫu dữ liệu live cuối lượt thử có ciphertext cho 142 tin nhắn, 1 ảnh nhóm và 29 tệp. Lớp mã hóa volume của nhà cung cấp vẫn chờ bằng chứng.
 
 ## Checklist xác minh thủ công
 
@@ -65,4 +69,12 @@ Gói dùng lại frontend build cùng origin và wheelhouse CPython 3.14 từ Da
 - Thử F5, đóng hết trình duyệt và mở lại với/không bật khôi phục phiên. Ghi phiên bản, cấu hình và kết quả thực tế.
 - Sau triển khai, đối chiếu dữ liệu cũ, chạy upload 4,7 MiB qua scanner, kiểm EICAR an toàn, journal, timer, biên bản restore và cảnh báo tài nguyên. Phiên cũ bị thu hồi theo cơ chế restore, các tài khoản và mật khẩu giữ trên bản sao dữ liệu.
 
-**Quyết định hiện tại:** GO cho tiếp tục phát triển và kiểm thử local. **NO-GO cho nghiệm thu bản Day 13 trên staging** đến khi có triển khai và bằng chứng VPS. Dữ liệu thật và sử dụng chính thức **NO-GO**.
+## Tiếp tục nghiệm thu VPS ngày 14/12/2026
+
+- Gói phát hành 8600722 khớp SHA-256 và đang active trên VPS. Sau khi socket xác thực được mở lại, mọi bước cập nhật và kiểm kỹ thuật thực hiện qua SSH đã ghim host key.
+- Đã reset `test01`, `test02`, `admin01` trên staging qua HTTPS trước khi lấy mốc backup. Phiên cũ bị từ chối, cả ba đăng nhập thành công và xác minh lại sau migration với ID/vai trò khớp. Vault Windows DPAPI đã cập nhật và hộp thoại đã mở. `Reset-Day12Login.ps1` sẽ đóng hộp thoại cũ trước khi mở hộp thoại mới ở các lần tiếp theo.
+- Đã đổi mật khẩu fixture `file-peer` trong đúng SQLite kiểm thử cách ly, thu hồi một phiên và xác minh hash mới cùng integrity. Test helper đã ẩn mật khẩu và token trong biểu diễn traceback. Hai ca hồi quy có liên quan đạt, gồm kiểm sentinel trong log và quyền tệp sau khi vào lại nhóm. Nội dung traceback cũ trong lịch sử thực thi vẫn hiện diện.
+- Chrome live qua chat, emoji, reply, sửa, chuyển tiếp, xóa riêng, thu hồi, nhấn giữ mô phỏng, ngắt mạng/reconnect và tải tệp Unicode. API staging kiểm phân quyền nhóm/avatar, hội thoại riêng và tệp đối với Admin ngoài nhóm, sai SHA-256/MIME, đổi mật khẩu và giới hạn sai. MP4 H.264 dài một giây được tạo từ mẫu giả, gửi, tải, đối chiếu SHA-256 và giải mã thành công. Edge runtime kiểm WSS và theme; công cụ ghi MP4 trong Edge headless lỗi nên bằng chứng MP4 lấy từ FFmpeg.
+- [Checklist Word](DAY13_STAGING_CHECKLIST.docx) chỉ gồm 10 mục cần kiểm thử lại hoặc còn mở.
+
+**Quyết định:** **GO cho tiếp tục kiểm thử staging dữ liệu giả**. Yêu cầu đăng nhập lại khi khôi phục phiên chưa đạt. Chưa nghiệm thu thiết bị vật lý và các mục vận hành còn mở. Dữ liệu thật và production **NO-GO**.

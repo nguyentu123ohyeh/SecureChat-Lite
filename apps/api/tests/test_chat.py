@@ -1,7 +1,7 @@
 import secrets
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Barrier
 from uuid import uuid4
 
@@ -28,8 +28,8 @@ ORIGIN = "http://127.0.0.1:5173"
 class Actor:
     client: TestClient
     id: str
-    token: str
-    credentials: dict
+    token: str = field(repr=False)
+    credentials: dict = field(repr=False)
 
     @property
     def headers(self):
