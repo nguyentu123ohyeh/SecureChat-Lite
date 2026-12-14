@@ -111,7 +111,7 @@ with Session(build_engine(Settings())) as db:
         alice = Site(origin)
         alice.post('auth/login', {key: accounts[0][key] for key in ('username', 'password')})
         alice.post('conversations/direct', {'user_id': ids[1]})
-        group = 'Nhóm E2E Day 13'
+        group = 'Nhóm E2E Day 14 · Kiểm tra tiêu đề nhóm dài trên màn hình điện thoại' if day14 else 'Nhóm E2E Day 13'
         alice.post('groups', {'name': group, 'member_ids': [ids[1]]})
         with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
             fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}

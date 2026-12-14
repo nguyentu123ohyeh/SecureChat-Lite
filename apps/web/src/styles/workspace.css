@@ -36,6 +36,7 @@
 }
 
 .sidebar { border-right: 0; }
+.chat-panel { grid-template-columns: minmax(0, 1fr); }
 .sidebar-header, .chat-header {
   background: var(--surface);
   min-height: 72px;
@@ -59,7 +60,7 @@
 .conversation .avatar, .chat-header > .avatar { width: 40px; height: 40px; }
 .conversation-title strong { font-size: .93rem; }
 .account-footer { background: var(--sidebar-surface); padding: 10px; }
-.timeline-frame { position: relative; display: grid; min-width: 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.timeline-frame { position: relative; display: grid; min-width: 0; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .chat-body { background: var(--background); }
 .message-list { gap: 9px; width: min(100%, 980px); padding-block: 20px 24px; }
 .message-entry { display: flex; flex-direction: column; align-items: flex-start; }

@@ -101,7 +101,14 @@ try {
     assert.equal(await b.locator('.sidebar').isVisible(), true)
     await b.goto(link)
     await editor(b).waitFor({ timeout })
-    assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    assert.ok(await b.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth))
+    await button(b, 'Quay lại hội thoại').click()
+    await openConversation(b, fixture.group)
+    assert.ok(await b.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth))
+    assert.ok(await button(b, 'Tìm trong hội thoại').evaluate(element => element.getBoundingClientRect().right <=
+      document.documentElement.clientWidth))
+    await button(b, 'Quay lại hội thoại').click()
+    await openConversation(b, fixture.accounts[0].label)
     await desktop.grantPermissions(['clipboard-read', 'clipboard-write'])
   }
 
