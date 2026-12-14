@@ -31,7 +31,8 @@ Ngày 14/12/2026 (UTC+7). Phạm vi là staging và tài khoản kiểm thử t�
 | Giao diện staging | PASS | Chụp desktop 1440 × 960 và mobile giả lập 390 CSS px. Kiểm tra sau vá xác nhận tên nhóm dài không làm tràn ngang. Có ảnh Light/Dark. |
 | Web Push mô phỏng trên staging | PASS | Chrome nhận sự kiện mô phỏng, chỉ hiện thông báo chung và dữ liệu điều hướng. Kiểm thử API dùng bên gửi mô phỏng để xác minh phạm vi người nhận và phiên. |
 | Đăng ký Web Push thật | BLOCKED | Chrome headless trả AbortError khi đăng ký dịch vụ push. Chưa có bằng chứng truyền qua nhà cung cấp tới trình duyệt hoặc điện thoại. |
-| Cập nhật PWA trên staging | FAIL | Profile mới nhận worker hiện hành. Thử nâng bản trong profile đang dùng worker cũ hết thời gian chờ. Ca tương ứng đạt trên localhost. |
+| Nút cập nhật PWA trên staging | PASS | Trên profile Chrome riêng, worker chờ cài được kích hoạt từ nút cập nhật, trang tải lại và giữ phiên hợp lệ. |
+| Chuyển giữa hai gói PWA trên staging | FAIL | Lần chạy qua thời điểm đổi gói hết thời gian chờ. Đổi hai gói thật và dọn cache cũ đạt trên localhost. |
 | Safari, Chrome Android và iPhone/Android thật | BLOCKED | Chưa có thiết bị để kiểm tra cài đặt, standalone, bàn phím, safe-area, tiếp tục sau chạy nền, Wi‑Fi/4G/5G và thông báo khi app đóng. |
 | Đóng trình duyệt với khôi phục phiên | FAIL | Chrome và Edge giữ phiên khi bật session restore, HTTP 200. Chế độ đóng/mở mặc định trả 401. Safari chưa kiểm thử. |
 
@@ -45,4 +46,4 @@ Ngày 14/12/2026 (UTC+7). Phạm vi là staging và tài khoản kiểm thử t�
 
 ## Quyết định
 
-**GO staging cho kiểm thử thủ công. NO-GO production.** Nghiệm thu còn thiếu Web Push thật, cập nhật worker đã cài trên staging, Safari và thiết bị di động thật. Chính sách yêu cầu đăng nhập lại sau khi đóng trình duyệt còn vướng chế độ khôi phục phiên Chrome và Edge.
+**GO staging cho kiểm thử thủ công. NO-GO production.** Nghiệm thu còn thiếu Web Push thật, xác nhận đổi hai gói PWA trong lần phát hành staging, Safari và thiết bị di động thật. Chính sách yêu cầu đăng nhập lại sau khi đóng trình duyệt còn vướng chế độ khôi phục phiên Chrome và Edge.
