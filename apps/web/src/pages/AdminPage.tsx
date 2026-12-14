@@ -80,7 +80,7 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
       <header className="admin-topbar">
         <div className="admin-topbar-brand"><Brand /></div>
         <div className="admin-topbar-actions">
-          <a className="admin-back" href="#" aria-label="Về hội thoại">
+          <a className="admin-back" href="/" aria-label="Về hội thoại">
             <ArrowLeft size={17} aria-hidden="true" /> <span>Về hội thoại</span>
           </a>
           <ThemeButton theme={theme} toggleTheme={toggleTheme} />

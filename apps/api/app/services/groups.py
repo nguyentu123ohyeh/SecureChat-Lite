@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.db.base import utc_now
@@ -109,7 +109,10 @@ def add_member(db: Session, group_id: UUID, user_id: UUID) -> bool:
     if chat.membership(db, group_id, user_id):
         return False
     joined = chat.advance_conversation(db.get(Conversation, group_id), utc_now())
-    db.add(ConversationMember(conversation_id=group_id, user_id=user_id, joined_at=joined))
+    last_read = db.scalar(select(func.max(ConversationMember.last_read_at)).where(
+        ConversationMember.conversation_id == group_id, ConversationMember.user_id == user_id,
+    ))
+    db.add(ConversationMember(conversation_id=group_id, user_id=user_id, joined_at=joined, last_read_at=last_read))
     return True
 
 

@@ -35,7 +35,12 @@ async function see(page, text) {
 async function menu(page, text, action, rightClick = false) {
   const entry = timeline(page).locator('.message-entry').filter({ hasText: text }).first()
   if (rightClick) await entry.locator('.message').click({ button: 'right' })
-  else await button(entry, 'Thao tác tin nhắn').click()
+  else {
+    const message = entry.locator('.message')
+    await message.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 30, clientY: 40 })
+    await page.getByRole('dialog').waitFor({ timeout })
+    await message.dispatchEvent('pointerup', { pointerType: 'touch' })
+  }
   await button(page.getByRole('dialog'), action).click()
 }
 
@@ -106,6 +111,18 @@ try {
   await send(a, 'Nội dung đã sửa')
   await see(b, 'Nội dung đã sửa')
   await timeline(b).getByText('Đã chỉnh sửa', { exact: true }).waitFor({ timeout })
+
+  stage = 'authenticated upload and download with Unicode filename'
+  const file = 'Hồ sơ 中文 & +.txt'
+  const input = Buffer.from('SecureChat Day 13: synthetic bytes.')
+  await a.locator('input[type=file]').setInputFiles({ name: file, mimeType: 'text/plain', buffer: input })
+  await send(a, 'Tệp thử qua trình duyệt')
+  const [download] = await Promise.all([
+    b.waitForEvent('download', { timeout }),
+    button(b, 'Tải xuống ' + file).click({ timeout }),
+  ])
+  assert.equal(download.suggestedFilename(), file)
+  assert.deepEqual(readFileSync(await download.path()), input)
 
   stage = 'offline draft and reconnect'
   await editor(a).fill('Bản nháp mất mạng')

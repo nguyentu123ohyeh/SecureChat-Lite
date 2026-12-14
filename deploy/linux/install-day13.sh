@@ -20,6 +20,10 @@ test "$(id -u)" = 0
 test "$old_release" != "$release"
 test ! -e "$release"
 test "${#expected}" -eq 64
+if grep -Eq '^SECURECHAT_DATABASE_URL=.+$' "$config"; then
+    printf 'The Day 13 installer requires the Day 12 SQLite path configuration.\n' >&2
+    exit 1
+fi
 printf '%s  %s\n' "$expected" "$archive" | sha256sum --check --status
 printf '%s  %s\n' 53e5f7da148347f25ca65ebbdbe54df99bf644bc63c6687b4de35b31ad6ec719 "$lock" | sha256sum --check --status
 cp -a "$config" "$state/original.env"
