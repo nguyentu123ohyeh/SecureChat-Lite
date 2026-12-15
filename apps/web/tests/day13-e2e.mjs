@@ -170,6 +170,12 @@ try {
   ])
   assert.equal(download.suggestedFilename(), file)
   assert.deepEqual(readFileSync(await download.path()), input)
+  if (fixture.day15) {
+    stage = 'Day 15 protected text preview'
+    await button(b, 'Xem trước ' + file).click()
+    await b.locator('.attachment-text-preview').getByText(input.toString(), { exact: true }).waitFor({ timeout })
+    await button(b.getByRole('dialog'), 'Đóng').click()
+  }
 
   stage = 'offline draft and reconnect'
   await editor(a).fill('Bản nháp mất mạng')

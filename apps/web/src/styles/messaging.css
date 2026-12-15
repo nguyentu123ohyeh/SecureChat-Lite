@@ -38,3 +38,4 @@
 .message-search-results mark { background: var(--selected); color: var(--accent); font-weight: 700; }
 .conversation-library-info { display: grid; gap: 7px; margin-block: 10px; }
 .shared-link { display: block; color: var(--accent); overflow-wrap: anywhere; padding-block: 5px; }
+.attachment-text-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 56dvh; overflow: auto; }

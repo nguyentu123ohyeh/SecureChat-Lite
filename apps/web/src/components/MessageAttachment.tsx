@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, FileArchive, FileSpreadsheet, FileText, Image, Play, Trash2, X } from 'lucide-react'
 import type { Attachment } from '../types/chat'
-import { attachmentError, deleteAttachment, downloadAttachment, fileSize, previewUrl } from '../services/attachments'
+import { attachmentError, deleteAttachment, downloadAttachment, fileSize, previewText, previewUrl, textPreviewLimit } from '../services/attachments'
 
 interface Props {
   file: Attachment
@@ -16,10 +16,12 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
   const [notice, setNotice] = useState('')
   const [progress, setProgress] = useState<number>()
   const [imageUnavailable, setImageUnavailable] = useState(false)
+  const [text, setText] = useState<string>()
   const modal = useRef<HTMLDialogElement>(null)
   const download = useRef<AbortController>(null)
   const isImage = file.mime_type.startsWith('image/')
   const isVideo = file.mime_type === 'video/mp4'
+  const isText = file.mime_type === 'text/plain' && file.file_size <= textPreviewLimit
   const Icon = isImage ? Image : file.file_extension === 'zip' ? FileArchive
     : ['xls', 'xlsx'].includes(file.file_extension) ? FileSpreadsheet : FileText
   const url = (isImage || isVideo) && !file.deleted_at ? previewUrl(file.id) : undefined
@@ -32,6 +34,14 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
   }, [dialog, file.deleted_at])
   useEffect(() => () => download.current?.abort(), [])
   useEffect(() => { if (file.deleted_at) download.current?.abort() }, [file.deleted_at])
+  useEffect(() => {
+    if (dialog !== 'preview' || !isText || file.deleted_at) return
+    const controller = new AbortController()
+    void previewText(file, controller.signal).then(value => {
+      if (!controller.signal.aborted) setText(value)
+    }, () => { if (!controller.signal.aborted) setError('Không thể xem trước văn bản.') })
+    return () => { controller.abort(); setText(undefined) }
+  }, [dialog, file, isText])
 
   async function act(operation: 'download' | 'remove') {
     if (pending) return
@@ -62,10 +72,11 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
 
   return (
     <div className="message-attachment">
-      {url && !imageUnavailable && (
+      {(url || isText && !file.deleted_at) && !imageUnavailable && (
         <button type="button" className="attachment-thumbnail"
           aria-label={`Xem trước ${file.original_filename}`} onClick={() => { setError(''); setDialog('preview') }}>
-          {isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
+          {isText ? <span className="video-thumbnail"><FileText size={20} aria-hidden="true" /> Xem văn bản</span>
+            : isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
             : <img src={url} loading="lazy" alt={file.original_filename} onError={() => setImageUnavailable(true)} />}
         </button>
       )}
@@ -103,7 +114,9 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
               onClick={() => setDialog(null)}><X size={20} aria-hidden="true" /></button>
           </header>
           {dialog === 'preview'
-            ? url && (isVideo ? <video className="attachment-preview" src={url} controls playsInline preload="metadata"
+            ? isText ? (text === undefined && !error ? <p role="status">Đang tải văn bản…</p>
+              : <pre className="attachment-text-preview">{text}</pre>)
+              : url && (isVideo ? <video className="attachment-preview" src={url} controls playsInline preload="metadata"
               aria-label={file.original_filename} onError={() => setError('Không thể phát video.')} />
               : <img className="attachment-preview" src={url} alt={file.original_filename}
                 onError={() => setError('Không thể tải ảnh xem trước.')} />)

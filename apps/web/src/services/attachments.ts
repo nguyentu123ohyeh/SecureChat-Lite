@@ -71,7 +71,7 @@ export function previewUrl(id: string) {
   return `${apiBase}/api/attachments/${id}/preview`
 }
 
-export async function downloadAttachment(file: Attachment, signal: AbortSignal, onProgress: (value: number) => void) {
+async function verifiedAttachment(file: Attachment, signal: AbortSignal, onProgress?: (value: number) => void) {
   const response = await request(`attachments/${file.id}/download`, { signal })
   const expected = response.headers.get('X-Content-SHA256')
   const reader = response.body?.getReader()
@@ -85,7 +85,7 @@ export async function downloadAttachment(file: Attachment, signal: AbortSignal, 
       received += value.byteLength
       if (received > file.file_size) throw new Error('Attachment size mismatch')
       pieces.push(new Uint8Array(value).buffer)
-      onProgress(Math.floor(100 * received / file.file_size))
+      onProgress?.(Math.floor(100 * received / file.file_size))
     }
   } finally {
     await reader?.cancel().catch(() => undefined)
@@ -93,6 +93,18 @@ export async function downloadAttachment(file: Attachment, signal: AbortSignal, 
   const blob = new Blob(pieces, { type: file.mime_type })
   if (!expected || received !== file.file_size || await digest(blob) !== expected) throw new Error('Attachment integrity check failed')
   signal.throwIfAborted()
+  return blob
+}
+
+export const textPreviewLimit = 256 * 1024
+
+export async function previewText(file: Attachment, signal: AbortSignal) {
+  if (file.mime_type !== 'text/plain' || file.file_size > textPreviewLimit) throw new Error('Text preview unavailable')
+  return (await verifiedAttachment(file, signal)).text()
+}
+
+export async function downloadAttachment(file: Attachment, signal: AbortSignal, onProgress: (value: number) => void) {
+  const blob = await verifiedAttachment(file, signal, onProgress)
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
