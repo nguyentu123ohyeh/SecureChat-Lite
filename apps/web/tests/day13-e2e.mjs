@@ -221,6 +221,46 @@ try {
     await isolated.close()
     console.log('PASS Day 14 responsive layout, search, clipboard, recall marker, manifest, static cache and offline navigation.')
   }
+  if (fixture.day15) {
+    stage = 'Day 15 group activity, mention, pins and advanced search'
+    await button(b, 'Quay lại hội thoại').click()
+    await Promise.all([openConversation(a, fixture.group), openConversation(b, fixture.group)])
+    await timeline(a).locator('.system-activity').filter({ hasText: 'đã tạo nhóm' }).waitFor({ timeout })
+    await editor(a).fill('@fixture-b')
+    await a.getByRole('option', { name: /fixture-bob/ }).waitFor({ timeout })
+    if (fixture.screenshots) {
+      mkdirSync(fixture.screenshots, { recursive: true })
+      await a.screenshot({ path: join(fixture.screenshots, `${fixture.browser}-desktop-mention.png`) })
+    }
+    await editor(a).press('Enter')
+    await editor(a).press('End')
+    await editor(a).pressSequentially('Tai lieu tong hop Day 15')
+    await button(a, 'Gửi tin nhắn').click()
+    await timeline(b).locator('.message-mention').getByText('@fixture-bob', { exact: true }).waitFor({ timeout })
+    await button(b, '@ Có tin nhắc đến bạn').waitFor({ timeout })
+    await menu(a, 'Tai lieu tong hop Day 15', 'Ghim tin nhắn', true)
+    await button(a.getByRole('dialog'), 'Ghim không thông báo').click()
+    await button(b, '1 tin đã ghim').waitFor({ timeout })
+    await timeline(b).locator('.system-activity').filter({ hasText: 'đã ghim' }).waitFor({ timeout })
+    if (fixture.screenshots) await b.screenshot({ path: join(fixture.screenshots, `${fixture.browser}-mobile-pinned.png`) })
+    await button(b, 'Tìm trong hội thoại').click()
+    const search = b.getByRole('dialog')
+    await search.getByRole('searchbox').fill('tai lieu tong hop')
+    await search.getByLabel('Nhắc đến tôi').check()
+    await button(search, 'Tìm').click()
+    await search.getByText('1 tin khớp', { exact: true }).waitFor({ timeout })
+    await search.getByRole('button').filter({ hasText: 'Tai lieu tong hop' }).click()
+    stage = 'Day 15 account-specific pin and Saved Messages draft'
+    await a.getByRole('heading', { name: fixture.group, exact: true }).getByRole('button').click()
+    await button(a.getByRole('dialog'), 'Ghim hội thoại').click()
+    await button(a.getByRole('dialog'), 'Đóng').click()
+    await a.getByRole('heading', { name: 'Đã ghim', exact: true }).waitFor({ timeout })
+    await button(a, 'Tin nhắn đã lưu').click()
+    await a.getByRole('heading', { name: 'Tin nhắn đã lưu', exact: true }).waitFor({ timeout })
+    await send(a, 'Ghi chú tổng hợp riêng')
+    await see(a, 'Ghi chú tổng hợp riêng')
+    console.log('PASS Day 15 group activity, keyboard mention, private mention badge, pin, filtered search, conversation pin and Saved Messages.')
+  }
   console.log('PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).')
   if (fixture.profiles) {
     stage = 'browser restart without restore'

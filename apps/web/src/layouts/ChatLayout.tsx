@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  ArrowLeft, ChevronsUpDown, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound,
+  Archive, ArrowLeft, Bookmark, ChevronsUpDown, Globe, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { AppOptions, clearDeviceNotifications, syncBadge } from '../components/AppOptions'
@@ -13,16 +13,21 @@ import { ConversationSection } from '../components/ConversationSection'
 import { GroupEditor } from '../components/GroupEditor'
 import { GroupInfoPanel } from '../components/GroupInfoPanel'
 import { MessageTimeline } from '../components/MessageTimeline'
+import { MessageSearch, foldSearch } from '../components/MessageSearch'
+import { GroupDialog } from '../components/GroupDialog'
 import { PasswordDialog } from '../components/PasswordDialog'
 import { ThemeButton } from '../components/ThemeButton'
 import type { ThemeControls } from '../components/ThemeButton'
 import { useChat } from '../hooks/useChat'
 import { logout } from '../services/auth'
+import { getPreferences, getPresence, savedConversation, setPreference } from '../services/chat'
+import type { ConversationPreference } from '../services/chat'
 import { groupConversation } from '../services/groups'
-import type { Account } from '../types/chat'
+import type { Account, Conversation } from '../types/chat'
 import '../styles/chat.css'
 import '../styles/groups.css'
 import '../styles/workspace.css'
+import '../styles/messaging.css'
 
 interface Props extends ThemeControls {
   account: Account
@@ -32,14 +37,15 @@ interface Props extends ThemeControls {
 const smallScreen = '(max-width: 700px)'
 const conversationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
-function requestedChat() {
-  const id = new URL(location.href).searchParams.get('chat')
+function requestedId(key: 'chat' | 'message') {
+  const id = new URL(location.href).searchParams.get(key)
   return id && conversationId.test(id) ? id : null
 }
 
 export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(requestedChat)
+  const [selectedId, setSelectedId] = useState(() => requestedId('chat'))
+  const [requestedMessage, setRequestedMessage] = useState(() => requestedId('message'))
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState('')
@@ -49,6 +55,15 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [changingPassword, setChangingPassword] = useState(false)
   const [searchingMessages, setSearchingMessages] = useState(false)
   const [appOptions, setAppOptions] = useState(false)
+  const [globalSearch, setGlobalSearch] = useState(false)
+  const [library, setLibrary] = useState(false)
+  const [conversationOptions, setConversationOptions] = useState(false)
+  const [archived, setArchived] = useState(false)
+  const [saved, setSaved] = useState<string>()
+  const [preferences, setPreferences] = useState<Record<string, ConversationPreference>>({})
+  const [preferencesVersion, setPreferencesVersion] = useState(0)
+  const [settingsError, setSettingsError] = useState('')
+  const [online, setOnline] = useState<{ id: string; value: Conversation['presence'] }>()
   const [sidebarWidth, setSidebarWidth] = useState<number>()
   const workspace = useRef<HTMLElement>(null)
   const drag = useRef<{ x: number; width: number }>(null)
@@ -59,20 +74,36 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const { conversations, refresh } = chat
   const selected = conversations.find(item => item.id === selectedId)
   const activeId = selected?.id
-  const search = query.trim().toLocaleLowerCase('vi')
+  const search = foldSearch(query.trim())
   const visible = conversations.filter(item =>
-    item.name.toLocaleLowerCase('vi').includes(search) || item.username?.includes(search))
-  const presence = selected?.kind === 'direct' ? selected.presence : undefined
-  const navigate = useCallback((id: string | null, replace = false) => {
+    Boolean(preferences[item.id]?.archived) === archived
+    && (foldSearch(item.name).includes(search) || item.username?.includes(search)))
+    .map(item => preferences[item.id]?.unread ? { ...item, unreadCount: Math.max(item.unreadCount ?? 0, 1) } : item)
+  const pinned = visible.filter(item => preferences[item.id]?.pinned_at)
+    .sort((left, right) => (preferences[right.id].pinned_at ?? '').localeCompare(preferences[left.id].pinned_at ?? ''))
+  const regular = visible.filter(item => !preferences[item.id]?.pinned_at)
+  const presence = online?.id === activeId ? online?.value : undefined
+  const navigate = useCallback((id: string | null, replace = false, message?: string | null) => {
     const url = new URL(location.href)
     if (id) url.searchParams.set('chat', id)
     else url.searchParams.delete('chat')
+    if (id && message) url.searchParams.set('message', message)
+    else url.searchParams.delete('message')
     if (url.href !== location.href) {
       if (replace) history.replaceState(null, '', url)
       else history.pushState(null, '', url)
     }
     setSearchingMessages(false)
+    setLibrary(false)
+    setConversationOptions(false)
     setSelectedId(id)
+    setRequestedMessage(message ?? null)
+  }, [])
+  const located = useCallback(() => {
+    const url = new URL(location.href)
+    url.searchParams.delete('message')
+    history.replaceState(null, '', url)
+    setRequestedMessage(null)
   }, [])
   const accessLost = useCallback(() => {
     navigate(null, true)
@@ -84,10 +115,40 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   }, [selectedId, activeId, chat.loading, chat.loadError, navigate])
 
   useEffect(() => {
-    function restoreChat() { setSelectedId(requestedChat()); setSearchingMessages(false) }
+    function restoreChat() { navigate(requestedId('chat'), true, requestedId('message')) }
     window.addEventListener('popstate', restoreChat)
     return () => window.removeEventListener('popstate', restoreChat)
+  }, [navigate])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getPreferences(controller.signal).then(setPreferences, error => {
+      if (!controller.signal.aborted) chat.handleAuthError(error)
+    })
+    return () => controller.abort()
+  }, [preferencesVersion, chat.socket.version, chat.handleAuthError])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void savedConversation(false, controller.signal).then(result => { if (result.id) setSaved(result.id) }, () => {})
+    return () => controller.abort()
   }, [])
+
+  useEffect(() => chat.socket.subscribe(event => {
+    if (event.type === 'preferences.changed') setPreferencesVersion(version => version + 1)
+  }), [chat.socket.subscribe])
+
+  const direct = selected?.kind === 'direct'
+  useEffect(() => {
+    if (!direct || !activeId) return
+    const controller = new AbortController()
+    const poll = () => { void getPresence(activeId, controller.signal).then(value => {
+      if (!controller.signal.aborted) setOnline({ id: activeId, value })
+    }, () => {}) }
+    poll()
+    const timer = window.setInterval(poll, 12000)
+    return () => { window.clearInterval(timer); controller.abort() }
+  }, [activeId, direct])
 
   useEffect(() => {
     syncBadge(conversations.reduce((total, item) => total + (item.unreadCount ?? 0), 0))
@@ -122,7 +183,29 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
 
   function selectConversation(id: string, trigger: HTMLButtonElement) {
     lastConversationButton.current = trigger
-    navigate(id)
+    navigate(id, false, conversations.find(item => item.id === id)?.unreadMention)
+  }
+
+  async function showSaved() {
+    try {
+      const { id, membership_id: membershipId } = await savedConversation(true)
+      if (!id) return
+      setSaved(id)
+      navigate(chat.rememberConversation({ id, kind: 'group', membershipId, memberCount: 1, name: 'Tin nhắn đã lưu' }))
+    } catch (error) {
+      if (!chat.handleAuthError(error)) setSettingsError('Không thể mở Tin nhắn đã lưu.')
+    }
+  }
+
+  async function setting(key: 'pinned' | 'muted' | 'archived' | 'unread' | 'share_presence', value: boolean) {
+    if (!activeId) return
+    try {
+      const result = await setPreference(activeId, { [key]: value })
+      setPreferences(current => ({ ...current, [activeId]: result }))
+      if ((key === 'archived' || key === 'unread') && value) navigate(null, true)
+    } catch (error) {
+      if (!chat.handleAuthError(error)) setSettingsError('Không thể cập nhật hội thoại.')
+    }
   }
 
   function resizeSidebar(width: number) {
@@ -207,6 +290,15 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
               aria-label="Tìm hội thoại hoặc nhân viên" maxLength={100}
               value={query} onChange={event => { setQuery(event.target.value); setOpenError('') }} />
           </label>
+          <div className="sidebar-utilities">
+            <button type="button" className="icon-button" title="Tìm kiếm toàn hệ thống" aria-label="Tìm kiếm toàn hệ thống"
+              onClick={() => setGlobalSearch(true)}><Globe size={18} /></button>
+            <button type="button" className="icon-button" title="Tin nhắn đã lưu" aria-label="Tin nhắn đã lưu"
+              onClick={() => { void showSaved() }}><Bookmark size={18} /></button>
+            <button type="button" className="icon-button" title="Hội thoại lưu trữ" aria-label="Hội thoại lưu trữ"
+              aria-pressed={archived} onClick={() => setArchived(value => !value)}><Archive size={18} /></button>
+          </div>
+          {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
         </div>
         <nav className="conversation-list" aria-labelledby="conversations-title">
           {chat.loadError ? <div className="sidebar-feedback">
@@ -215,9 +307,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </div> : chat.loading ? <p className="sidebar-empty search-empty" role="status">Đang tải hội thoại…</p>
             : search && !visible.length ? <p className="sidebar-empty search-empty">Không tìm thấy hội thoại.</p> : (
             <>
-              <ConversationSection kind="direct" conversations={visible.filter(item => item.kind === 'direct')}
+              {!!pinned.length && <ConversationSection label="Đã ghim" kind="direct" conversations={pinned}
+                selectedId={selected?.id} onSelect={selectConversation} />}
+              <ConversationSection kind="direct" conversations={regular.filter(item => item.kind === 'direct')}
                 selectedId={selected?.id} onSelect={selectConversation} />
-              <ConversationSection kind="group" conversations={visible.filter(item => item.kind === 'group')}
+              <ConversationSection kind="group" conversations={regular.filter(item => item.kind === 'group')}
                 selectedId={selected?.id} onSelect={selectConversation} onCreateGroup={showGroupEditor} />
               {!conversations.length && (
                 <p className="sidebar-notice">Tìm nhân viên để bắt đầu chat cá nhân.</p>
@@ -291,7 +385,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             ? <Avatar name={selected.name} src={selected.avatarUrl} group={selected.kind === 'group'} />
             : <span className="chat-header-icon"><MessageSquare size={18} aria-hidden="true" /></span>}
           <div className="chat-heading">
-            <h2 ref={heading} id="chat-title" tabIndex={-1}>{selected?.name ?? 'Tin nhắn'}</h2>
+            <h2 ref={heading} id="chat-title" tabIndex={-1}>{selected
+              ? <button className="chat-title-button" onClick={() => setConversationOptions(true)}>{selected.name}</button>
+              : 'Tin nhắn'}</h2>
             {selected && <p className="chat-subtitle">
               {presence && <span className={`presence presence-${presence}`} aria-hidden="true" />}
               {presence ? presenceLabels[presence] : selected.kind === 'group'
@@ -300,14 +396,16 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </div>
           {selected && <button type="button" className="icon-button" aria-label="Tìm trong hội thoại"
             title="Tìm trong hội thoại" onClick={() => setSearchingMessages(true)}><Search size={20} aria-hidden="true" /></button>}
-          {selected?.kind === 'group' ? <GroupInfoPanel key={selected.membershipId} conversation={selected}
+          {selected?.kind === 'group' && selected.id !== saved ? <GroupInfoPanel key={selected.membershipId} conversation={selected}
             accountId={account.id} version={chat.socket.version} subscribe={chat.socket.subscribe}
             onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} />
             : <ConversationInfo key={selected?.id} conversation={selected} />}
         </header>
         {selected ? <ChatThread key={selected.membershipId ?? selected.id} conversation={selected} accountId={account.id} {...chat.socket}
           onRefresh={chat.refresh} handleAuthError={chat.handleAuthError} searching={searchingMessages}
-          onCloseSearch={() => setSearchingMessages(false)} /> : (
+          onCloseSearch={() => setSearchingMessages(false)} library={library} onCloseLibrary={() => setLibrary(false)}
+          saved={selected.id === saved} requestedMessage={requestedMessage} onLocated={located} viewer={account}
+          muted={preferences[selected.id]?.muted} /> : (
           <>
             <MessageTimeline accountId={account.id} />
             <ChatComposer />
@@ -316,6 +414,30 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
       {appOptions && <AppOptions onClose={() => setAppOptions(false)} />}
+      {globalSearch && <MessageSearch conversations={conversations.filter(item => item.id !== saved)}
+        onClose={() => setGlobalSearch(false)} onAuthError={chat.handleAuthError}
+        onConversation={id => { setGlobalSearch(false); navigate(id) }}
+        onPerson={person => { setGlobalSearch(false); void chat.startConversation(person.id).then(id => navigate(id), chat.handleAuthError) }}
+        onLocate={(message, id) => { if (id) navigate(id, false, message) }} />}
+      {conversationOptions && selected && <GroupDialog title={selected.name} pending={false} onClose={() => setConversationOptions(false)}>
+        <div className="message-actions">
+          <button className="secondary-button" onClick={() => { setConversationOptions(false); setLibrary(true) }}>Kho thông tin hội thoại</button>
+          <button className="secondary-button" onClick={() => { void setting('pinned', !preferences[selected.id]?.pinned_at) }}>
+            {preferences[selected.id]?.pinned_at ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'}
+          </button>
+          <button className="secondary-button" onClick={() => { void setting('muted', !preferences[selected.id]?.muted) }}>
+            {preferences[selected.id]?.muted ? 'Bật thông báo hội thoại' : 'Tắt thông báo hội thoại'}
+          </button>
+          <button className="secondary-button" onClick={() => { void setting('archived', !preferences[selected.id]?.archived) }}>
+            {preferences[selected.id]?.archived ? 'Đưa ra khỏi lưu trữ' : 'Lưu trữ hội thoại'}
+          </button>
+          <button className="secondary-button" onClick={() => { void setting('unread', true) }}>Đánh dấu chưa đọc</button>
+          {selected.kind === 'direct' && <button className="secondary-button"
+            onClick={() => { void setting('share_presence', !preferences[selected.id]?.share_presence) }}>
+            {preferences[selected.id]?.share_presence ? 'Ẩn trạng thái online của tôi' : 'Chia sẻ trạng thái online của tôi'}
+          </button>}
+        </div>
+      </GroupDialog>}
       {creatingGroup && <GroupEditor mode={{ kind: 'create' }} onClose={() => setCreatingGroup(false)}
         handleAuthError={chat.handleAuthError} onDone={group => {
           setQuery('')

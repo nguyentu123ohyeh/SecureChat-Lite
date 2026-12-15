@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../services/auth'
 import { attachmentError, fileSize, getAttachmentLimits, supportedExtensions, uploadAttachments } from '../services/attachments'
 import type { AttachmentLimits } from '../services/attachments'
-import { editMessage, getHistory, getMessage, markRead, removeMessage, sendMessage, toMessage } from '../services/chat'
-import type { ChatEvent } from '../services/chat'
+import { editMessage, getHistory, getMessage, getPins, getReaders, markRead, removeMessage, sendMessage, toMessage, updatePin } from '../services/chat'
+import type { ChatEvent, Person } from '../services/chat'
+import { getGroup } from '../services/groups'
+import type { GroupDetails } from '../services/groups'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { ChatComposer } from './ChatComposer'
 import { MessageTimeline } from './MessageTimeline'
@@ -39,11 +41,18 @@ interface Props {
   handleAuthError: (error: unknown) => boolean
   searching: boolean
   onCloseSearch: () => void
+  library: boolean
+  onCloseLibrary: () => void
+  saved?: boolean
+  requestedMessage?: string | null
+  onLocated?: () => void
+  viewer: Person
+  muted?: boolean
 }
 
 export function ChatThread({
   conversation, accountId, connected, offline, version, subscribe, sendTyping, onRefresh, handleAuthError,
-  searching, onCloseSearch,
+  searching, onCloseSearch, library, onCloseLibrary, saved, requestedMessage, onLocated, viewer, muted,
 }: Props) {
   const id = conversation.id
   const readAtOpen = useRef(conversation.unreadCount ? conversation.lastReadAt ?? '' : null)
@@ -65,8 +74,23 @@ export function ChatThread({
   const [notice, setNotice] = useState('')
   const [reply, setReply] = useState<ChatMessage>()
   const [editing, setEditing] = useState<ChatMessage>()
-  const [forwarding, setForwarding] = useState<ChatMessage>()
-  const [original, setOriginal] = useState<ChatMessage>()
+  const [forwarding, setForwarding] = useState<ChatMessage[]>()
+  const [group, setGroup] = useState<GroupDetails>()
+  const [pins, setPins] = useState<ChatMessage[]>([])
+  const [pinRevision, setPinRevision] = useState(0)
+  const [membersRevision, setMembersRevision] = useState(0)
+  const [pinDialog, setPinDialog] = useState(false)
+  const [pinTarget, setPinTarget] = useState<ChatMessage>()
+  const [receipts, setReceipts] = useState<Person[]>()
+  const [receiptRevision, setReceiptRevision] = useState(0)
+  const [receipt, setReceipt] = useState<{ id: string; count: number }>()
+  const [focus, setFocus] = useState<string>()
+  const [contextual, setContextual] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [bulk, setBulk] = useState(false)
+  const [mentionAlert, setMentionAlert] = useState<string>()
+  const [pinAlert, setPinAlert] = useState(false)
+  const canPin = conversation.kind === 'direct' || saved || (group && group.my_role !== 'member')
   const savedDraft = useRef('')
   const [typists, setTypists] = useState<Record<string, string | undefined>>({})
   const outgoing = useRef<{ text: string; files: File[]; key: string; reply?: string }>(null)
@@ -78,6 +102,7 @@ export function ChatThread({
   const lastTyping = useRef(0)
   const activity = useRef(0)
   const revisions = useRef(new Map<string, number>())
+  const contextRequest = useRef<AbortController>(null)
 
   const historyAt = useCallback((messages: ChatMessage[], started: number) => messages
     .filter(message => (revisions.current.get(message.id) ?? 0) <= started)
@@ -93,7 +118,6 @@ export function ChatThread({
       refreshing.set(identifier, controller)
       void getMessage(id, identifier, controller.signal, true).then(message => {
         if (controller.signal.aborted) return
-        if (message.recalled) setOriginal(current => current?.id === identifier ? undefined : current)
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages.map(item =>
           item.reply?.id === identifier ? { ...item, reply: message.recalled ? undefined
             : { ...item.reply, content: message.text.slice(0, 240) } } : item,
@@ -103,7 +127,6 @@ export function ChatThread({
         if (error instanceof ApiError && error.status === 404) {
           setHistory(current => ({ ...current, messages: current.messages.filter(item => item.id !== identifier)
             .map(item => item.reply?.id === identifier ? { ...item, reply: undefined } : item) }))
-          setOriginal(current => current?.id === identifier ? undefined : current)
         }
       }).finally(() => { if (refreshing.get(identifier) === controller) refreshing.delete(identifier) })
     }
@@ -121,7 +144,19 @@ export function ChatThread({
       if (event.type === 'message.new') {
         if (revisions.current.has(event.message.id)) { refreshMessage(event.message.id); return }
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [toMessage(event.message)]) }))
-        if (event.message.has_reply) refreshMessage(event.message.id)
+        if (event.message.has_reply || event.message.mention_labels?.length) {
+          refreshMessage(event.message.id)
+          if (!muted && event.message.mention_labels?.length && event.message.sender.id !== accountId) {
+            const controller = new AbortController()
+            const key = `mention:${event.message.id}`
+            refreshing.set(key, controller)
+            void getMessage(id, event.message.id, controller.signal).then(message => {
+              if (!controller.signal.aborted && message.mentioned) {
+                setMentionAlert(message.id)
+              }
+            }, error => { if (!controller.signal.aborted) handleAuthError(error) }).finally(() => refreshing.delete(key))
+          }
+        }
       } else if (event.type === 'message.updated') {
         revisions.current.set(event.message.id, ++activity.current)
         refreshMessage(event.message.id)
@@ -129,6 +164,23 @@ export function ChatThread({
         revisions.current.set(event.message_id, ++activity.current)
         refreshMessage(event.message_id)
         onRefresh()
+        setPinRevision(value => value + 1)
+      } else if (event.type.startsWith('group.') || event.type === 'pins.changed') {
+        setPinRevision(value => value + 1)
+        if (event.type.startsWith('group.')) setMembersRevision(value => value + 1)
+        const controller = new AbortController()
+        refreshing.get('history')?.abort()
+        refreshing.set('history', controller)
+        const started = activity.current
+        void getHistory(id, controller.signal).then(page => {
+          if (!controller.signal.aborted) setHistory(current => ({
+            ...current, messages: mergeMessages(historyAt(page.messages, started), current.messages),
+          }))
+        }, error => { if (!controller.signal.aborted) handleAuthError(error) })
+      } else if (event.type === 'pin.notification') {
+        setPinAlert(true)
+      } else if (event.type === 'receipts.changed') {
+        setReceiptRevision(value => value + 1)
       } else if (event.type === 'typing.start' || event.type === 'typing.stop') {
         if (event.type === 'typing.stop') {
           stopRemoteTyping(event.user_id)
@@ -145,7 +197,31 @@ export function ChatThread({
       for (const timer of timers.values()) window.clearTimeout(timer)
       timers.clear()
     }
-  }, [id, subscribe, handleAuthError, onRefresh])
+  }, [id, subscribe, handleAuthError, onRefresh, historyAt, accountId, muted])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    if (conversation.kind === 'group' && !saved) void getGroup(id, controller.signal).then(setGroup, error => {
+      if (!controller.signal.aborted) handleAuthError(error)
+    })
+    return () => controller.abort()
+  }, [id, version, membersRevision, saved, conversation.kind, handleAuthError])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getPins(id, controller.signal).then(setPins, error => { if (!controller.signal.aborted) handleAuthError(error) })
+    return () => controller.abort()
+  }, [id, version, pinRevision, handleAuthError])
+
+  const lastOwn = history.messages.filter(message => message.sender.id === accountId && !message.recalled && !message.system).at(-1)?.id
+  useEffect(() => {
+    if (!lastOwn || saved) return
+    const controller = new AbortController()
+    void getReaders(id, lastOwn, controller.signal).then(people => {
+      if (!controller.signal.aborted) setReceipt({ id: lastOwn, count: people.length })
+    }, error => { if (!controller.signal.aborted) handleAuthError(error) })
+    return () => controller.abort()
+  }, [id, lastOwn, receiptRevision, version, saved, handleAuthError])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -183,7 +259,7 @@ export function ChatThread({
     return () => controller.abort()
   }, [handleAuthError])
 
-  useEffect(() => () => uploadRequest.current?.abort(), [])
+  useEffect(() => () => { uploadRequest.current?.abort(); contextRequest.current?.abort() }, [])
 
   async function loadOlder() {
     if (!history.before || olderRequest.current) return
@@ -313,7 +389,7 @@ export function ChatThread({
     setReply(undefined)
   }
 
-  async function action(kind: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) {
+  async function action(kind: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall' | 'pin' | 'readers' | 'select', message: ChatMessage) {
     if (kind === 'copy') {
       try {
         await navigator.clipboard.writeText(message.text)
@@ -325,7 +401,22 @@ export function ChatThread({
     setSendError('')
     setRetrySend(false)
     if (kind === 'reply') { clearContext(); setReply(message); return }
-    if (kind === 'forward') { setForwarding(message); return }
+    if (kind === 'forward') { setForwarding([message]); return }
+    if (kind === 'pin') { setPinTarget(message); return }
+    if (kind === 'select') {
+      setSelected(current => {
+        const result = new Set(current)
+        if (result.has(message.id)) result.delete(message.id)
+        else if (result.size < 10) result.add(message.id)
+        return result
+      })
+      return
+    }
+    if (kind === 'readers') {
+      try { setReceipts(await getReaders(id, message.id, new AbortController().signal)) }
+      catch (error) { if (!handleAuthError(error)) setSendError('Không thể xem xác nhận đã đọc.') }
+      return
+    }
     if (kind === 'edit') {
       if (!editing) savedDraft.current = draft
       setReply(undefined)
@@ -345,21 +436,55 @@ export function ChatThread({
         }),
       }))
       if (reply?.id === message.id || editing?.id === message.id) clearContext()
+      setPinRevision(value => value + 1)
       onRefresh()
     } catch (error) {
       if (!handleAuthError(error)) setSendError('Không thể xóa hoặc thu hồi tin nhắn.')
     }
   }
 
-  async function locate(identifier: string) {
+  const locate = useCallback(async function locate(identifier: string) {
+    contextRequest.current?.abort()
+    const controller = new AbortController()
+    contextRequest.current = controller
     try {
-      const message = await getMessage(id, identifier)
+      const message = await getMessage(id, identifier, controller.signal, true)
+      if (controller.signal.aborted) return
       const node = document.getElementById(`message-${identifier}`)
       if (node) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      else setOriginal(message)
+      else {
+        const page = await getHistory(id, controller.signal, identifier)
+        if (controller.signal.aborted) return
+        setContextual(true)
+        setHistory({ messages: mergeMessages(page.messages, [message]), before: page.before, loaded: true })
+        setFocus(identifier)
+      }
     } catch (error) {
-      if (!handleAuthError(error)) setSendError('Tin nhắn gốc không còn khả dụng.')
+      if (!controller.signal.aborted && !handleAuthError(error)) setSendError('Tin nhắn gốc không còn khả dụng.')
     }
+  }, [id, handleAuthError])
+
+  useEffect(() => {
+    if (!requestedMessage || !history.loaded) return
+    void locate(requestedMessage).finally(() => onLocated?.())
+  }, [requestedMessage, history.loaded, locate, onLocated])
+
+  async function changePin(message: string | undefined, pin: boolean, notify = false) {
+    try {
+      await updatePin(id, message, pin, notify)
+      setPinTarget(undefined)
+      setPinRevision(value => value + 1)
+    } catch (error) {
+      if (!handleAuthError(error)) setSendError('Không thể thay đổi tin nhắn ghim.')
+    }
+  }
+
+  async function deleteSelected() {
+    setBulk(true)
+    try {
+      for (const message of history.messages.filter(item => selected.has(item.id))) await action('hide', message)
+      setSelected(new Set())
+    } finally { setBulk(false) }
   }
 
   const read = useCallback((messageId: string) => {
@@ -374,13 +499,27 @@ export function ChatThread({
   return (
     <>
       <MessageTimeline conversation={conversation} messages={history.messages} accountId={accountId}
+        focusedId={focus} canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
+        receipt={receipt?.id === lastOwn ? receipt : undefined}
+        toolbar={(pins.length > 0 || mentionAlert || pinAlert || contextual || selected.size > 0) && <div className="thread-toolbar">
+          {!!pins.length && <><button onClick={() => { void locate(pins[0].id) }}>Ghim · {pins[0].text || pins[0].attachments[0]?.original_filename}</button>
+            <button onClick={() => setPinDialog(true)}>{pins.length} tin đã ghim</button></>}
+          {mentionAlert && <button onClick={() => { void locate(mentionAlert); setMentionAlert(undefined) }}>@ Có tin nhắc đến bạn</button>}
+          {pinAlert && <button onClick={() => { setPinAlert(false); setPinDialog(true) }}>Có tin mới được ghim</button>}
+          {contextual && <button onClick={() => { setFocus(undefined); setContextual(false); setRevision(value => value + 1) }}>
+            Về lịch sử mới nhất
+          </button>}
+          {!!selected.size && <><button disabled={bulk} onClick={() => { void deleteSelected() }}>Xóa ở phía tôi ({selected.size})</button>
+            <button disabled={bulk} onClick={() => setForwarding(history.messages.filter(item => selected.has(item.id)))}>Chuyển tiếp</button>
+            <button onClick={() => setSelected(new Set())}>Bỏ chọn</button></>}
+        </div>}
         unreadId={readAtOpen.current === null ? undefined : history.messages.find(message =>
-          !message.recalled && message.sender.id !== accountId && (!readAtOpen.current
+          !message.recalled && !message.system && message.sender.id !== accountId && (!readAtOpen.current
             || Date.parse(message.sentAt) > Date.parse(readAtOpen.current)))?.id}
         onAction={(kind, message) => { void action(kind, message) }} onLocate={message => { void locate(message) }}
         loading={!history.loaded && !historyError} error={historyError}
         onRetry={() => { setHistoryError(''); setRevision(value => value + 1) }}
-        onOlder={history.before ? loadOlder : undefined} loadingOlder={loadingOlder} onRead={read}
+        onOlder={history.before ? loadOlder : undefined} loadingOlder={loadingOlder} onRead={contextual ? undefined : read}
         onRemoveAttachment={(messageId, attachmentId) => {
           setHistory(current => ({
             ...current, messages: current.messages.map(message => message.id !== messageId ? message : {
@@ -391,6 +530,8 @@ export function ChatThread({
           onRefresh()
         }} />
       <ChatComposer draft={draft} connected={connected} offline={offline}
+        mentionOptions={group && [...(group.my_role === 'member' ? [] : [{ username: 'all', display_name: 'Tất cả thành viên' }]),
+          ...group.members.filter(member => member.user.id !== accountId && member.user.username !== 'all').map(member => member.user)]}
         typing={Object.values(typists).map(name => name ?? conversation.name).join(', ')}
         sending={sending} retrySend={retrySend} error={sendError} progress={progress} notice={notice} files={editing ? [] : files}
         context={editing ? { title: 'Chỉnh sửa tin nhắn', text: editing.text } : reply
@@ -402,13 +543,34 @@ export function ChatThread({
           setSendError('')
           setRetrySend(false)
         }} onChange={changeDraft} onBlur={stopTyping} onSend={send} />
-      {forwarding && <ForwardDialog source={id} message={forwarding} handleAuthError={handleAuthError}
-        onClose={() => setForwarding(undefined)} onDone={() => { setForwarding(undefined); setNotice('Đã chuyển tiếp tin nhắn.'); onRefresh() }} />}
-      {original && <GroupDialog title="Tin nhắn gốc" pending={false} onClose={() => setOriginal(undefined)}>
-        <p><strong>{original.sender.name}</strong></p><p>{original.text || 'Tệp đính kèm'}</p>
-      </GroupDialog>}
-      {searching && <MessageSearch id={id} onClose={onCloseSearch} onAuthError={handleAuthError}
+      {forwarding && <ForwardDialog source={id} messages={forwarding} handleAuthError={handleAuthError}
+        onClose={() => setForwarding(undefined)} onDone={() => {
+          setForwarding(undefined); setSelected(new Set()); setNotice('Đã chuyển tiếp tin nhắn.'); onRefresh()
+        }} />}
+      {(searching || library) && <MessageSearch id={id} onClose={library ? onCloseLibrary : onCloseSearch}
+        library={library} accountId={accountId} participants={group?.members.map(item => item.user) ?? (conversation.peerId
+          ? [viewer, { id: conversation.peerId, display_name: conversation.name, username: conversation.username ?? '' }] : [viewer])}
+        administrators={group?.members.filter(item => item.role !== 'member').map(item => item.user.display_name)}
+        description={group?.description ?? conversation.name} pins={pins} onAuthError={handleAuthError}
         onLocate={identifier => { void locate(identifier) }} />}
+      {pinTarget && <GroupDialog title="Ghim tin nhắn" pending={false} onClose={() => setPinTarget(undefined)}>
+        <div className="message-actions">
+          <button className="primary-button" onClick={() => { void changePin(pinTarget.id, true, true) }}>Ghim và thông báo</button>
+          <button className="secondary-button" onClick={() => { void changePin(pinTarget.id, true) }}>Ghim không thông báo</button>
+        </div>
+      </GroupDialog>}
+      {pinDialog && <GroupDialog title="Tin nhắn đã ghim" pending={false} onClose={() => setPinDialog(false)}>
+        <ul className="message-search-results">{pins.map(item => <li key={item.id}>
+          <button className="secondary-button" onClick={() => { setPinDialog(false); void locate(item.id) }}>
+            {item.text || item.attachments[0]?.original_filename || 'Tin nhắn'}
+          </button>
+          {canPin && <button className="secondary-button" onClick={() => { void changePin(item.id, false) }}>Bỏ ghim</button>}
+        </li>)}</ul>
+        {canPin && !!pins.length && <button className="secondary-button" onClick={() => { void changePin(undefined, false) }}>Bỏ ghim tất cả</button>}
+      </GroupDialog>}
+      {receipts && <GroupDialog title="Đã đọc tin nhắn" pending={false} onClose={() => setReceipts(undefined)}>
+        {receipts.length ? <ul>{receipts.map(person => <li key={person.id}>{person.display_name}</li>)}</ul> : <p>Chưa có xác nhận đã đọc.</p>}
+      </GroupDialog>}
     </>
   )
 }

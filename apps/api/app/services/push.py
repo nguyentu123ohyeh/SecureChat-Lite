@@ -4,6 +4,7 @@ import json
 import logging
 import re
 from hashlib import sha256
+from time import monotonic
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -14,7 +15,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.encryption import open_message, seal_message
@@ -23,6 +24,7 @@ from app.db.base import utc_now
 from app.models.account import Session, User
 from app.models.chat import Conversation, ConversationMember, Message
 from app.models.push import PushSubscription
+from app.models.messaging import ConversationPreference, GroupActivity, Mention, PinnedMessage
 from app.services.chat import in_membership_period, not_hidden
 
 logger = logging.getLogger(__name__)
@@ -113,23 +115,28 @@ class WebPush:
                                                              serialization.PublicFormat.UncompressedPoint))
         self.vapid = Vapid.from_string(urlsafe(key.private_numbers().private_value.to_bytes(32, 'big')))
         self.origin = origin
-        self.queue: asyncio.Queue[tuple[UUID, UUID]] = asyncio.Queue(maxsize=128)
+        self.queue: asyncio.Queue = asyncio.Queue(maxsize=128)
+        self.activity_sent: dict[UUID, float] = {}
 
-    def enqueue(self, conversation_id: UUID, message_id: UUID) -> None:
+    def enqueue(self, conversation_id: UUID, message_id: UUID, kind='message', only=None, actor_id=None) -> None:
         try:
-            self.queue.put_nowait((conversation_id, message_id))
+            self.queue.put_nowait((conversation_id, message_id, kind, only, actor_id))
         except asyncio.QueueFull:
             logger.warning('Web Push delivery queue full')
 
     async def run(self) -> None:
         while True:
-            conversation_id, message_id = await self.queue.get()
+            event = await self.queue.get()
             try:
-                await asyncio.to_thread(self.deliver, conversation_id, message_id)
+                await asyncio.to_thread(self.deliver, *event)
             except (SQLAlchemyError, ProtectionError, ValueError):
                 logger.warning('Web Push authorization unavailable')
 
-    def _eligible(self, conversation_id: UUID, message_id: UUID):
+    def _eligible(self, conversation_id: UUID, message_id: UUID, only=None, actor_id=None):
+        muted = select(ConversationPreference.user_id).where(
+            ConversationPreference.user_id == User.id, ConversationPreference.conversation_id == conversation_id,
+            ConversationPreference.muted.is_(True),
+        ).exists()
         return (
             select(PushSubscription)
             .join(Session, Session.id == PushSubscription.session_id)
@@ -140,15 +147,25 @@ class WebPush:
             .where(
                 Conversation.id == conversation_id, Message.id == message_id, Message.deleted_at.is_(None),
                 ConversationMember.left_at.is_(None), User.is_active.is_(True),
-                Session.revoked_at.is_(None), Session.expires_at > utc_now(), User.id != Message.sender_id,
+                Session.revoked_at.is_(None), Session.expires_at > utc_now(),
+                User.id != (actor_id if actor_id is not None else Message.sender_id), ~muted,
+                True if only is None else User.id.in_(only),
                 not_hidden(Message.id, User.id),
                 (Conversation.type == 'direct') | in_membership_period(Conversation.id, User.id, Message.created_at),
             )
         )
 
-    def deliver(self, conversation_id: UUID, message_id: UUID) -> None:
-        query = self._eligible(conversation_id, message_id)
-        payload = json.dumps({'conversation_id': str(conversation_id)})
+    def deliver(self, conversation_id: UUID, message_id: UUID, kind='message', only=None, actor_id=None) -> None:
+        if kind == 'pin':
+            now = monotonic()
+            self.activity_sent = {user: time for user, time in self.activity_sent.items() if time > now - 20}
+            if actor_id in self.activity_sent:
+                return
+            self.activity_sent[actor_id] = now
+        query = self._eligible(conversation_id, message_id, only, actor_id)
+        if kind == 'pin':
+            query = query.where(select(PinnedMessage.message_id).where(PinnedMessage.message_id == message_id).exists())
+        totals = {}
         with self.factory() as db:
             recipients = db.scalars(query.with_only_columns(PushSubscription.id)).all()
         for identifier in recipients:
@@ -160,6 +177,23 @@ class WebPush:
                     db.info['data_keys'], subscription.id, subscription.session_id, subscription.ciphertext,
                 ))
                 ciphertext = subscription.ciphertext
+                user_id = db.get(Session, subscription.session_id).user_id
+                if user_id not in totals:
+                    totals[user_id] = db.scalar(
+                        select(func.count()).select_from(Message)
+                        .join(Conversation, Conversation.id == Message.conversation_id)
+                        .join(ConversationMember, ConversationMember.conversation_id == Conversation.id)
+                        .where(
+                            ConversationMember.user_id == user_id, ConversationMember.left_at.is_(None),
+                            Message.sender_id != user_id, Message.deleted_at.is_(None), not_hidden(Message.id, user_id),
+                            ~select(GroupActivity.message_id).where(GroupActivity.message_id == Message.id).exists(),
+                            or_(ConversationMember.last_read_at.is_(None), Message.created_at > ConversationMember.last_read_at),
+                            or_(Conversation.type == 'direct', in_membership_period(Conversation.id, user_id, Message.created_at)),
+                        )
+                    )
+                label = 'mention' if kind == 'message' and db.get(Mention, (message_id, user_id)) else kind
+                payload = json.dumps({'conversation_id': str(conversation_id), 'message_id': str(message_id),
+                                      'kind': label, 'unread_count': totals[user_id]})
             try:
                 with DirectPushRequest() as transport:
                     transport.trust_env = False

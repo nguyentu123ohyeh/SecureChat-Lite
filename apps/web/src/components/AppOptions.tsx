@@ -56,6 +56,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState('')
   const [pending, setPending] = useState(false)
   const [canInstall, setCanInstall] = useState(Boolean(installPrompt))
+  const [sound, setSound] = useState(() => localStorage.getItem('securechat-notification-sound') === 'on')
   const standalone = matchMedia('(display-mode: standalone)').matches
     || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
   const pushSupported = 'PushManager' in window && 'Notification' in window && active
@@ -83,7 +84,9 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
       track()
       update()
       void current.update().catch(() => {})
+      const sync = window.setInterval(update, 1000)
       cleanup = () => {
+        window.clearInterval(sync)
         installing?.removeEventListener('statechange', update)
         current.removeEventListener('updatefound', track)
         navigator.serviceWorker.removeEventListener('controllerchange', update)
@@ -97,6 +100,10 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
     })
     return () => { controller.abort(); cleanup?.(); window.removeEventListener(installEvent, updateInstall) }
   }, [])
+
+  useEffect(() => {
+    worker?.active?.postMessage({ type: 'notification-sound', enabled: sound })
+  }, [worker, active, sound])
 
   async function install() {
     const prompt = installPrompt
@@ -151,6 +158,15 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
     waiting.postMessage('UPDATE')
   }
 
+  async function checkUpdate() {
+    if (!worker) return
+    try {
+      await worker.update()
+      setWaiting(worker.waiting ?? undefined)
+      setStatus(worker.waiting || worker.installing ? 'Đã tìm thấy bản cập nhật.' : 'Bạn đang dùng phiên bản mới nhất.')
+    } catch { setStatus('Không kiểm tra được bản cập nhật. Vui lòng thử lại khi có mạng.') }
+  }
+
   return <GroupDialog title="Ứng dụng và thông báo" pending={pending} onClose={onClose}>
     <div className="app-options">
       {standalone ? <p>SecureChat Lite đang chạy ở chế độ ứng dụng.</p> : <>
@@ -159,11 +175,16 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
       </>}
       {waiting && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
+      {!waiting && worker && <button className="secondary-button" onClick={() => { void checkUpdate() }}>Kiểm tra bản cập nhật</button>}
       {settings?.public_key && pushSupported
         ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}
           onClick={() => { void togglePush() }}>{settings.enabled ? 'Tắt thông báo tin nhắn' : 'Bật thông báo tin nhắn'}</button>
         : <p>Thông báo cần trình duyệt hỗ trợ. Trên iOS/iPadOS 16.4 trở lên, hãy mở từ màn hình chính.</p>}
       <p>Thông báo chỉ báo có tin nhắn mới và gắn với phiên đăng nhập đang dùng.</p>
+      <label><input type="checkbox" checked={sound} onChange={event => {
+        setSound(event.target.checked)
+        localStorage.setItem('securechat-notification-sound', event.target.checked ? 'on' : 'off')
+      }} /> Âm thanh thông báo</label>
       {status && <p role="status">{status}</p>}
     </div>
   </GroupDialog>

@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from unicodedata import normalize
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -9,6 +8,8 @@ from sqlalchemy.orm import Session, aliased
 from app.core.encryption import open_message, seal_message
 from app.db.base import utc_now
 from app.models.account import User
+from app.models.messaging import GroupActivity, Mention
+from app.services import messaging
 from app.models.chat import Conversation, ConversationMember, GroupInfo, HiddenMessage, Message
 from app.schemas.attachments import AttachmentResponse
 from app.schemas.chat import (
@@ -25,8 +26,8 @@ def search_people(db: Session, actor_id: UUID, term: str) -> list[User]:
     if not term:
         return []
     sqlite = db.get_bind().dialect.name == "sqlite"
-    lower = func.casefold if sqlite else func.lower
-    needle = term.casefold() if sqlite else term.lower()
+    lower = func.search_fold if sqlite else func.lower
+    needle = messaging.fold(term) if sqlite else term.lower()
     return list(db.scalars(
         select(User)
         .where(
@@ -109,6 +110,12 @@ def require_visible(db: Session, member: ConversationMember, message_id: UUID,
     return message
 
 
+def ordinary_message(db: Session, message: Message) -> Message:
+    if db.get(GroupActivity, message.id):
+        raise HTTPException(403, 'System activity cannot be changed or forwarded')
+    return message
+
+
 def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None) -> MessageResponse:
     if message.deleted_at is not None:
         return MessageResponse(
@@ -131,6 +138,9 @@ def message_response(db: Session, message: Message, sender: User, viewer_id: UUI
         created_at=message.created_at, edited_at=message.edited_at,
         attachments=[AttachmentResponse.model_validate(file) for file in message.attachments],
         reply=reply, has_reply=message.reply_to_id is not None, forwarded=message.forwarded_at is not None,
+        system=db.get(GroupActivity, message.id) is not None,
+        mention_labels=list(db.scalars(select(Mention.label).where(Mention.message_id == message.id).distinct())),
+        mentioned=viewer_id is not None and db.get(Mention, (message.id, viewer_id)) is not None,
     )
 
 
@@ -144,6 +154,7 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
         select(recent.id)
         .where(
             recent.conversation_id == Conversation.id, recent.deleted_at.is_(None),
+            ~select(GroupActivity.message_id).where(GroupActivity.message_id == recent.id).exists(),
             not_hidden(recent.id, actor.id),
             or_(Conversation.type == "direct", in_membership_period(recent.conversation_id, actor.id, recent.created_at)),
         )
@@ -158,6 +169,7 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
         .where(
             unseen.conversation_id == Conversation.id,
             unseen.sender_id != actor.id, unseen.deleted_at.is_(None),
+            ~select(GroupActivity.message_id).where(GroupActivity.message_id == unseen.id).exists(),
             not_hidden(unseen.id, actor.id),
             or_(Conversation.type == "direct", in_membership_period(unseen.conversation_id, actor.id, unseen.created_at)),
             or_(mine.last_read_at.is_(None), unseen.created_at > mine.last_read_at),
@@ -183,10 +195,16 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     for conversation, membership_id, partner, group, last, author, unread_count, size, last_read in db.execute(query):
         last_message = message_response(db, last, author, actor.id) if last else None
         if group:
+            mention_id = db.scalar(select(Message.id).join(Mention, Mention.message_id == Message.id).where(
+                Mention.user_id == actor.id, Message.conversation_id == conversation.id, Message.deleted_at.is_(None),
+                not_hidden(Message.id, actor.id), in_membership_period(conversation.id, actor.id, Message.created_at),
+                True if last_read is None else Message.created_at > last_read,
+            ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
             results.append(GroupConversationResponse(
                 id=conversation.id, group=group_summary(group, size), membership_id=membership_id,
                 unread_count=unread_count, last_message=last_message,
                 last_read_at=last_read.replace(tzinfo=UTC) if last_read else None,
+                unread_mention_id=mention_id,
             ))
         else:
             results.append(DirectConversationResponse(
@@ -213,7 +231,7 @@ def group_summary(group: GroupInfo, count: int) -> GroupSummary:
 
 
 def history_rows(db: Session, member: ConversationMember, before: UUID | None, limit: int,
-                 *, include_recalled: bool = False):
+                 *, include_recalled: bool = False, include_events: bool = False, filters=None):
     group = db.get(Conversation, member.conversation_id).type == "group"
     query = (
         select(Message, User).join(User, User.id == Message.sender_id)
@@ -227,6 +245,10 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
     )
     if group:
         query = query.where(in_membership_period(Message.conversation_id, member.user_id, Message.created_at))
+    if not include_events:
+        query = query.where(~select(GroupActivity.message_id).where(GroupActivity.message_id == Message.id).exists())
+    if filters:
+        query = search_filters(query, filters)
     if before is not None:
         # A previously returned cursor stays valid when the anchor is subsequently recalled or hidden.
         anchor_query = select(Message).where(Message.id == before, Message.conversation_id == member.conversation_id)
@@ -243,26 +265,55 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
 
 
 def history(db: Session, member: ConversationMember, before: UUID | None, limit: int,
-            *, include_recalled: bool = False) -> MessagePage:
-    rows = history_rows(db, member, before, limit, include_recalled=include_recalled)
+            *, include_recalled: bool = False, include_events: bool = False) -> MessagePage:
+    rows = history_rows(db, member, before, limit, include_recalled=include_recalled, include_events=include_events)
     return MessagePage(
         items=[message_response(db, message, user, member.user_id) for message, user in reversed(rows[:limit])],
         next_before=rows[limit - 1][0].id if len(rows) > limit else None,
     )
 
 
-def search_messages(db: Session, member: ConversationMember, before: UUID | None, query: str) -> MessagePage:
-    term = normalize("NFC", query.strip()).casefold()
-    if not term:
-        return MessagePage(items=[], next_before=None)
-    limit = 50
-    rows = history_rows(db, member, before, limit)
-    matches = []
-    for message, user in rows[:limit]:
-        content = open_message(db.info['data_keys'], message.id, message.conversation_id, message.content)
-        if term in normalize("NFC", content).casefold():
-            matches.append(message_response(db, message, user, member.user_id))
-    return MessagePage(items=matches, next_before=rows[limit - 1][0].id if len(rows) > limit else None)
+def search_filters(query, fields):
+    def utc(value):
+        return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
+
+    if fields.sender:
+        query = query.where(Message.sender_id == fields.sender)
+    if fields.since:
+        query = query.where(Message.created_at >= utc(fields.since))
+    if fields.until:
+        query = query.where(Message.created_at < utc(fields.until))
+    return query
+
+
+def search_messages(db: Session, viewer: UUID, fields, member=None) -> MessagePage:
+    limit = 60
+    if member is not None:
+        rows = history_rows(db, member, fields.before, limit, filters=fields)
+    else:
+        query = select(Message, User).join(User, User.id == Message.sender_id).join(
+            Conversation, Conversation.id == Message.conversation_id,
+        ).join(ConversationMember, ConversationMember.conversation_id == Conversation.id).where(
+            ConversationMember.user_id == viewer, ConversationMember.left_at.is_(None), Message.deleted_at.is_(None),
+            not_hidden(Message.id, viewer), ~select(GroupActivity.message_id).where(GroupActivity.message_id == Message.id).exists(),
+            or_(Conversation.type == 'direct', in_membership_period(Message.conversation_id, viewer, Message.created_at)),
+        )
+        if fields.before:
+            anchor = db.get(Message, fields.before)
+            if anchor is None:
+                raise HTTPException(404, 'Message not found')
+            current = require_member(db, anchor.conversation_id, viewer)
+            if not visible_message(db, current, anchor.id, include_recalled=True):
+                raise HTTPException(404, 'Message not found')
+            query = query.where(or_(Message.created_at < anchor.created_at,
+                                    (Message.created_at == anchor.created_at) & (Message.id < anchor.id)))
+        rows = db.execute(search_filters(query, fields).order_by(Message.created_at.desc(), Message.id.desc())
+                          .limit(limit + 1)).all()
+    return MessagePage(
+        items=[message_response(db, message, user, viewer) for message, user in rows[:limit]
+               if messaging.matches(db, message, viewer, fields)],
+        next_before=rows[limit - 1][0].id if len(rows) > limit else None,
+    )
 
 
 def advance_conversation(conversation: Conversation, now: datetime) -> datetime:
@@ -290,7 +341,7 @@ def write_message(
         return existing, False
     conversation = db.get(Conversation, conversation_id)
     if reply_to_id is not None:
-        require_visible(db, require_member(db, conversation_id, actor_id), reply_to_id)
+        ordinary_message(db, require_visible(db, require_member(db, conversation_id, actor_id), reply_to_id))
     now = utc_now()
     recent = db.scalar(select(func.count()).select_from(Message).where(
         Message.sender_id == actor_id, Message.created_at > now - SEND_WINDOW,
@@ -306,6 +357,8 @@ def write_message(
     )
     db.add(message)
     db.flush()
+    if not forwarded:
+        messaging.mentions(db, message, content)
     return message, True
 
 
@@ -338,6 +391,7 @@ def mark_read(db: Session, member: ConversationMember, message_id: UUID) -> bool
 
 
 def require_author(message: Message, actor: User) -> None:
+    # System activity has an actor for attribution, without granting message author actions.
     if message.sender_id != actor.id:
         raise HTTPException(status_code=403, detail="Only the sender may change this message")
 
@@ -345,6 +399,6 @@ def require_author(message: Message, actor: User) -> None:
 def hide_message(db: Session, member: ConversationMember, message_id: UUID) -> bool:
     if db.get(HiddenMessage, (member.user_id, message_id)) is not None:
         return False
-    require_visible(db, member, message_id)
+    ordinary_message(db, require_visible(db, member, message_id))
     db.add(HiddenMessage(user_id=member.user_id, message_id=message_id))
     return True

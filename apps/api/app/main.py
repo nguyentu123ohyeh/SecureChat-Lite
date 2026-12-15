@@ -18,6 +18,7 @@ from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.chat_limits import ChatBodyLimit
 from app.api.groups import router as groups_router
+from app.api.messaging import router as messaging_router
 from app.api.push import router as push_router
 from app.core.config import Settings
 from app.core.encryption import message_key_id
@@ -35,7 +36,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0009_push_subscriptions'
+SCHEMA_REVISION = '0010_advanced_messaging'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(chat_router, prefix="/api")
     app.include_router(push_router, prefix="/api")
     app.include_router(groups_router, prefix="/api")
+    app.include_router(messaging_router, prefix="/api")
     app.include_router(attachments_router, prefix="/api")
 
     @app.websocket("/api/ws")

@@ -12,11 +12,12 @@ from app.api.auth import Db
 from app.api.chat import ChatUser, ChatWriter, require_chat_writer
 from app.core.encryption import AVATAR_CONTEXT, open_message, seal_message
 from app.db.base import utc_now
+from app.models.account import User
 from app.models.chat import Conversation
 from starlette.concurrency import run_in_threadpool
 from app.schemas.chat import GroupSummary
 from app.schemas.groups import AddMember, ChangeMemberRole, GroupResponse, NewGroup, UpdateGroup
-from app.services import chat, groups
+from app.services import chat, groups, messaging
 
 router = APIRouter(prefix="/groups", tags=["groups"])
 
@@ -63,6 +64,7 @@ async def upload_avatar(request: Request, tasks: BackgroundTasks, db: Db, actor:
         info.avatar_ciphertext = seal_message(db.info['data_keys'], group_id, AVATAR_CONTEXT, prepared)
         info.avatar_url = None
         info.updated_at = chat.advance_conversation(db.get(Conversation, group_id), utc_now())
+        messaging.activity(db, group_id, writer.id, 'avatar', f'{writer.display_name} đã đổi ảnh đại diện nhóm.')
         result = groups.get_group(db, group_id, writer.id)
         db.commit()
         return result
@@ -92,6 +94,10 @@ def notify(request: Request, tasks: BackgroundTasks, group_id: UUID, event: str)
 def create_group(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, fields: NewGroup):
     require_local_avatar(request, fields.avatar_url)
     group_id = groups.create_group(db, actor.id, fields)
+    event = messaging.activity(db, group_id, actor.id, 'created', f'{actor.display_name} đã tạo nhóm.')
+    invited = set(fields.member_ids) - {actor.id}
+    if invited:
+        tasks.add_task(request.app.state.chat_hub.push_activity, group_id, event.id, 'invite', invited, actor.id)
     response = groups.get_group(db, group_id, actor.id)
     db.commit()
     notify(request, tasks, group_id, "group.created")
@@ -115,7 +121,12 @@ def update_group(
     info, member = groups.group_access(db, group_id, actor.id)
     groups.require_role(member, "owner")
     require_local_avatar(request, fields.avatar_url)
+    old_name, old_url, old_avatar = info.name, info.avatar_url, info.avatar_ciphertext
     changed = groups.update_group(db, info, fields)
+    if info.name != old_name:
+        messaging.activity(db, group_id, actor.id, 'rename', f'{actor.display_name} đã đổi tên nhóm thành {info.name}.')
+    if (old_url, old_avatar) != (info.avatar_url, info.avatar_ciphertext):
+        messaging.activity(db, group_id, actor.id, 'avatar', f'{actor.display_name} đã đổi ảnh đại diện nhóm.')
     response = groups.get_group(db, group_id, actor.id)
     db.commit()
     if changed:
@@ -130,6 +141,10 @@ def add_member(
     _, member = groups.group_access(db, group_id, actor.id)
     groups.require_role(member, "owner", "admin")
     changed = groups.add_member(db, group_id, fields.user_id)
+    if changed:
+        person = db.get(User, fields.user_id)
+        event = messaging.activity(db, group_id, actor.id, 'joined', f'{actor.display_name} đã thêm {person.display_name} vào nhóm.')
+        tasks.add_task(request.app.state.chat_hub.push_activity, group_id, event.id, 'invite', {person.id}, actor.id)
     response = groups.get_group(db, group_id, actor.id)
     request.app.state.chat_hub.commit_access_change(db)
     if changed:
@@ -147,6 +162,8 @@ def remove_member(
     if member.role == "admin" and target.role != "member":
         raise HTTPException(status_code=403, detail="Group permission required")
     groups.end_membership(db, target)
+    person = db.get(User, user_id)
+    messaging.activity(db, group_id, actor.id, 'removed', f'{actor.display_name} đã xóa {person.display_name} khỏi nhóm.')
     request.app.state.chat_hub.commit_access_change(db)
     notify(request, tasks, group_id, "group.member_removed")
     tasks.add_task(request.app.state.chat_hub.invalidate_conversations, user_id)
@@ -161,6 +178,11 @@ def change_role(
     groups.require_role(owner, "owner")
     target = groups.target_member(db, group_id, user_id)
     changed = groups.change_role(db, owner, target, fields.role)
+    if changed:
+        person = db.get(User, user_id)
+        action = {'owner': 'đã chuyển quyền sở hữu nhóm cho', 'admin': 'đã cấp quyền quản trị nhóm cho',
+                  'member': 'đã thu hồi quyền quản trị nhóm của'}[fields.role]
+        messaging.activity(db, group_id, actor.id, 'role', f'{actor.display_name} {action} {person.display_name}.')
     response = groups.get_group(db, group_id, actor.id)
     db.commit()
     if changed:
@@ -172,6 +194,7 @@ def change_role(
 def leave_group(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, group_id: UUID) -> None:
     _, member = groups.group_access(db, group_id, actor.id)
     groups.end_membership(db, member)
+    messaging.activity(db, group_id, actor.id, 'left', f'{actor.display_name} đã rời nhóm.')
     request.app.state.chat_hub.commit_access_change(db)
     notify(request, tasks, group_id, "group.member_left")
     tasks.add_task(request.app.state.chat_hub.invalidate_conversations, actor.id)

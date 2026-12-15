@@ -54,7 +54,7 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
     raise RuntimeError('Test server health check timed out')
 
 
-def run(browser: str, dist: Path, day14: bool = False) -> int:
+def run(browser: str, dist: Path, day14: bool = False, day15: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -111,11 +111,14 @@ with Session(build_engine(Settings())) as db:
         alice = Site(origin)
         alice.post('auth/login', {key: accounts[0][key] for key in ('username', 'password')})
         alice.post('conversations/direct', {'user_id': ids[1]})
-        group = 'Nhóm E2E Day 14 · Kiểm tra tiêu đề nhóm dài trên màn hình điện thoại' if day14 else 'Nhóm E2E Day 13'
+        group = 'Nhóm thử · Kiểm tra tiêu đề nhóm dài trên màn hình điện thoại' if day14 or day15 else 'Nhóm E2E Day 13'
         alice.post('groups', {'name': group, 'member_ids': [ids[1]]})
         with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
             fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}
-            fixture['day14'] = day14
+            fixture['day14'] = day14 or day15
+            fixture['day15'] = day15
+            if day15:
+                fixture['screenshots'] = str(ROOT / '.verification' / 'day15' / 'screenshots')
             return subprocess.run(['node', 'tests/day13-e2e.mjs'], cwd=WEB, input=json.dumps(fixture).encode(), timeout=180).returncode
     finally:
         for worker in workers:
@@ -136,5 +139,6 @@ if __name__ == '__main__':
     parser.add_argument('--browser', choices=('chrome', 'msedge'), default='chrome')
     parser.add_argument('--dist', type=Path, default=WEB / 'dist')
     parser.add_argument('--day14', action='store_true')
+    parser.add_argument('--day15', action='store_true')
     options = parser.parse_args()
-    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14))
+    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14, options.day15))

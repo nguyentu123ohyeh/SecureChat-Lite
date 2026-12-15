@@ -155,7 +155,7 @@ def forward_message(
 ) -> tuple[MessageResponse, bool]:
     def read_source(db: Session, actor: User):
         chat.require_member(db, target_id, actor.id)
-        return chat.require_visible(db, chat.require_member(db, source_id, actor.id), message_id)
+        return chat.ordinary_message(db, chat.require_visible(db, chat.require_member(db, source_id, actor.id), message_id))
 
     def files_from(message: Message) -> list[Attachment]:
         return [file for file in message.attachments if file.deleted_at is None]

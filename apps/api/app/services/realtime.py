@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.core.security import COOKIE_NAME
 from app.models.chat import Conversation, ConversationMember, GroupInfo, Message
+from app.models.messaging import ConversationPreference, PinnedMessage
 from app.schemas.chat import TypingEvent
 from app.services.auth import session_user
 from app.services.chat import in_membership_period, membership, not_hidden
@@ -117,6 +118,11 @@ class ChatHub:
                 query = query.where(Message.deleted_at.is_(None), not_hidden(Message.id, user_id))
                 if payload.get("edited_at") is None:
                     query = query.where(Message.edited_at.is_(None))
+            if event['type'] == 'pin.notification':
+                preference = db.get(ConversationPreference, (user_id, conversation_id))
+                if (preference and preference.muted) or not db.get(PinnedMessage, UUID(identifier)):
+                    return False
+                query = query.where(Message.deleted_at.is_(None), not_hidden(Message.id, user_id))
             return db.scalar(query) is not None
 
     def remove(self, client: ClientSocket) -> None:
@@ -192,6 +198,10 @@ class ChatHub:
         await self.publish(conversation_id, "conversation.updated")
         if self.web_push:
             self.web_push.enqueue(conversation_id, UUID(message["id"]))
+
+    async def push_activity(self, conversation_id, message_id, kind, only, actor_id) -> None:
+        if self.web_push:
+            self.web_push.enqueue(conversation_id, message_id, kind, only, actor_id)
 
     async def invalidate_conversations(self, user_id: UUID) -> None:
         sockets = tuple(self.clients.get(user_id, ()))

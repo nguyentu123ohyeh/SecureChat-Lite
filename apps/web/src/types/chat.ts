@@ -9,11 +9,13 @@ export interface Conversation {
   id: string
   name: string
   username?: string
+  peerId?: string
   kind: 'direct' | 'group'
   avatarUrl?: string
   presence?: 'online' | 'away' | 'offline'
   unreadCount?: number
   lastReadAt?: string | null
+  unreadMention?: string | null
   memberCount?: number
   membershipId?: string
   lastMessage?: { text: string; sentAt: string }
@@ -31,6 +33,10 @@ export interface ChatMessage {
   reply?: { id: string; sender: string; content: string }
   forwarded?: boolean
   recalled?: boolean
+  system?: boolean
+  mentionLabels?: string[]
+  mentioned?: boolean
+  conversationId?: string
 }
 
 export interface Attachment {

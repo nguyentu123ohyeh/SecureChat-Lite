@@ -1,5 +1,6 @@
 import { ArrowDown, Ellipsis, MessagesSquare } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { DragEvent, ReactNode } from 'react'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
 import { MessageTime } from './MessageTime'
@@ -18,9 +19,15 @@ interface Props {
   loadingOlder?: boolean
   onRead?: (messageId: string) => void
   onRemoveAttachment?: (messageId: string, attachmentId: string) => void
-  onAction?: (action: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall', message: ChatMessage) => void
+  onAction?: (action: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall' | 'pin' | 'readers' | 'select', message: ChatMessage) => void
   onLocate?: (id: string) => void
   unreadId?: string
+  focusedId?: string
+  toolbar?: ReactNode
+  canPin?: boolean
+  selected?: ReadonlySet<string>
+  onFiles?: (files: File[]) => void
+  receipt?: { id: string; count: number }
 }
 
 const empty: readonly ChatMessage[] = []
@@ -29,6 +36,7 @@ const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long' })
 export function MessageTimeline({
   conversation, accountId, messages = conversation?.messages ?? empty,
   loading, error, onRetry, onOlder, loadingOlder, onRead, onRemoveAttachment, onAction, onLocate, unreadId,
+  focusedId, toolbar, canPin, selected, onFiles, receipt,
 }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
@@ -36,7 +44,7 @@ export function MessageTimeline({
   const previousLast = useRef<string>(null)
   const anchor = useRef<{ item: Element; top: number; first: string }>(null)
   const last = messages.at(-1)
-  const lastAvailable = messages.filter(message => !message.recalled).at(-1)?.id
+  const lastAvailable = messages.filter(message => !message.recalled && !message.system).at(-1)?.id
   const [atEnd, setAtEnd] = useState(true)
   const [menuId, setMenuId] = useState<string>()
   const [recalling, setRecalling] = useState(false)
@@ -91,6 +99,10 @@ export function MessageTimeline({
     return () => document.removeEventListener('visibilitychange', checkRead)
   }, [checkRead])
 
+  useLayoutEffect(() => {
+    if (focusedId) document.getElementById(`message-${focusedId}`)?.scrollIntoView({ block: 'center' })
+  }, [focusedId])
+
   function older() {
     const panel = body.current
     if (panel && list.current) {
@@ -101,9 +113,17 @@ export function MessageTimeline({
     onOlder?.()
   }
 
+  function dragOver(event: DragEvent) {
+    if (onFiles && event.dataTransfer.types.includes('Files')) event.preventDefault()
+  }
+
+  function drop(event: DragEvent) {
+    if (onFiles && event.dataTransfer.files.length) { event.preventDefault(); onFiles(Array.from(event.dataTransfer.files)) }
+  }
+
   if (!messages.length) {
     return (
-      <div className="chat-body chat-body-empty">
+      <div className="chat-body chat-body-empty" onDragOver={dragOver} onDrop={drop}>
         <div className="chat-empty">
           <div className="empty-mark" aria-hidden="true"><MessagesSquare size={36} strokeWidth={1.5} /></div>
           {loading ? <p role="status">Đang tải tin nhắn…</p> : error ? (
@@ -123,7 +143,8 @@ export function MessageTimeline({
   }
 
   return (
-    <div className="timeline-frame">
+    <div className="timeline-frame" onDragOver={dragOver} onDrop={drop}>
+    {toolbar}
     <div ref={body} className="chat-body chat-history" role="region" aria-label="Dòng tin nhắn" tabIndex={0}
       onScroll={checkRead}>
       {(onOlder || error) && <div className="history-toolbar">
@@ -144,6 +165,7 @@ export function MessageTimeline({
             <li className="message-entry" key={message.id} id={`message-${message.id}`}>
               {newDay && <div className="message-day"><time dateTime={message.sentAt}>{dateLabel.format(date)}</time></div>}
               {message.id === unreadId && <div className="unread-divider">Tin nhắn chưa đọc</div>}
+              {message.system ? <div className="system-activity">{message.text} <MessageTime sentAt={message.sentAt} /></div> :
               <div className={own ? 'message message-own' : 'message'}
                 onContextMenu={event => { if (onAction && !message.recalled) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
                 onPointerDown={event => {
@@ -168,14 +190,21 @@ export function MessageTimeline({
                 {message.reply ? <button type="button" className="message-quote" onClick={() => onLocate?.(message.reply!.id)}>
                   <strong>{message.reply.sender}</strong><span>{message.reply.content || 'Tệp đính kèm'}</span>
                 </button> : message.hasReply && <span className="muted">Trả lời tin nhắn</span>}
-                {message.text && <p>{message.text}</p>}
+                {message.text && <p>{message.text.split(/(@[a-z0-9_.-]+)/gi).map((part, index) =>
+                  message.mentionLabels?.includes(part.slice(1).replace(/\.+$/, '').toLowerCase()) && part.startsWith('@')
+                    ? <strong className="message-mention" key={index}>{part}</strong> : part)}</p>}
                 {!!message.attachments?.length && <div className="message-attachments">
                   {message.attachments.map(file => <MessageAttachment key={file.id} file={file}
                     own={file.uploader_id === accountId}
                     onRemoved={attachmentId => onRemoveAttachment?.(message.id, attachmentId)} />)}
                 </div>}
+                {receipt?.id === message.id && <small className="muted">{receipt.count > 0
+                  ? conversation?.kind === 'group' ? `Đã đọc · ${receipt.count}` : 'Đã đọc' : 'Đã gửi'}</small>}
               </div>
-              </div>
+              </div>}
+              {!!selected?.size && !message.system && !message.recalled && <label className="message-selection">
+                <input type="checkbox" checked={selected.has(message.id)} onChange={() => onAction?.('select', message)} /> Chọn tin
+              </label>}
             </li>
           )
         })}
@@ -191,6 +220,9 @@ export function MessageTimeline({
           {!menu.recalled && <>
             <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
             <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
+            <button type="button" className="secondary-button" onClick={() => act('select')}>Chọn tin nhắn</button>
+            {canPin && <button type="button" className="secondary-button" onClick={() => act('pin')}>Ghim tin nhắn</button>}
+            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('readers')}>Đã đọc</button>}
             {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
             <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
             {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => setRecalling(true)}>Thu hồi với mọi người</button>}

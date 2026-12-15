@@ -21,6 +21,9 @@ export interface ServerMessage {
   reply?: { id: string; sender: Person; content: string } | null
   forwarded?: boolean
   recalled?: boolean
+  system?: boolean
+  mention_labels?: string[]
+  mentioned?: boolean
 }
 
 interface ServerConversationBase {
@@ -32,7 +35,7 @@ interface ServerConversationBase {
 
 type ServerConversation = ServerConversationBase & (
   | { type: 'direct'; peer: Person }
-  | { type: 'group'; group: GroupSummary; membership_id: string }
+  | { type: 'group'; group: GroupSummary; membership_id: string; unread_mention_id?: string | null }
 )
 
 export interface HistoryPage {
@@ -46,16 +49,18 @@ type GroupEvent = 'group.created' | 'group.updated' | 'group.member_added'
 export type ChatEvent =
   | { type: 'message.new' | 'message.updated'; conversation_id: string; message: ServerMessage }
   | { type: 'message.changed'; conversation_id: string; message_id: string }
-  | { type: 'conversation.updated'; conversation_id: string }
+  | { type: 'conversation.updated' | 'pins.changed' | 'pin.notification' | 'preferences.changed' | 'receipts.changed'; conversation_id: string }
   | { type: 'typing.start' | 'typing.stop'; conversation_id: string; user_id: string; display_name?: string }
   | { type: GroupEvent; conversation_id: string }
   | { type: 'conversations.invalidated' }
 
 export function toMessage(message: ServerMessage): ChatMessage {
   return {
-    id: message.id, text: message.content, sentAt: message.created_at, attachments: message.attachments ?? [],
+    id: message.id, conversationId: message.conversation_id, text: message.content,
+    sentAt: message.created_at, attachments: message.attachments ?? [],
     sender: { id: message.sender.id, name: message.sender.display_name },
     editedAt: message.edited_at, forwarded: message.forwarded, hasReply: message.has_reply, recalled: message.recalled,
+    system: message.system, mentionLabels: message.mention_labels, mentioned: message.mentioned,
     reply: message.reply ? { ...message.reply, sender: message.reply.sender.display_name } : undefined,
   }
 }
@@ -63,11 +68,12 @@ export function toMessage(message: ServerMessage): ChatMessage {
 function toConversation(conversation: ServerConversation): Conversation {
   const base: Conversation = conversation.type === 'group' ? groupConversation(conversation.group, conversation.membership_id) : {
     id: conversation.id, name: conversation.peer.display_name, kind: conversation.type,
-    username: conversation.peer.username,
+    username: conversation.peer.username, peerId: conversation.peer.id,
   }
   const latest = conversation.last_message
   return {
     ...base, unreadCount: conversation.unread_count, lastReadAt: conversation.last_read_at,
+    unreadMention: conversation.type === 'group' ? conversation.unread_mention_id : undefined,
     lastMessage: latest ? {
       sentAt: latest.created_at,
       text: latest.content || latest.attachments?.find(file => !file.deleted_at)?.original_filename || 'Tệp đã gỡ',
@@ -95,17 +101,66 @@ export async function openDirect(userId: string) {
 }
 
 export async function getHistory(id: string, signal: AbortSignal, before?: string): Promise<HistoryPage> {
-  const query = new URLSearchParams({ limit: '40', include_recalled: 'true' })
+  const query = new URLSearchParams({ limit: '40', include_recalled: 'true', include_events: 'true' })
   if (before) query.set('before', before)
   const response = await request(`conversations/${id}/messages?${query}`, { signal })
   const data = await response.json() as { items: ServerMessage[]; next_before: string | null }
   return { messages: data.items.map(toMessage), before: data.next_before }
 }
 
-export async function searchMessages(id: string, query: string, signal: AbortSignal, before?: string) {
-  const response = await request(`conversations/${id}/messages/search`, { ...json({ query, before }), signal })
+export interface SearchFilters {
+  query: string
+  sender?: string
+  since?: string
+  until?: string
+  kind?: 'text' | 'image' | 'video' | 'document' | 'link'
+  mentioned?: boolean
+  filename_only?: boolean
+}
+
+export async function searchMessages(id: string | undefined, fields: SearchFilters, signal: AbortSignal, before?: string) {
+  const path = id ? `conversations/${id}/messages/search` : 'conversations/search'
+  const response = await request(path, { ...json({ ...fields, before }), signal })
   const page = await response.json() as { items: ServerMessage[]; next_before: string | null }
   return { messages: page.items.map(toMessage), before: page.next_before }
+}
+
+export interface ConversationPreference {
+  pinned_at: string | null
+  muted: boolean
+  archived: boolean
+  unread: boolean
+  share_presence: boolean
+}
+
+export async function getPreferences(signal: AbortSignal) {
+  return await (await request('conversations/preferences', { signal })).json() as Record<string, ConversationPreference>
+}
+
+export async function setPreference(id: string, fields: Partial<Record<'pinned' | 'muted' | 'archived' | 'unread' | 'share_presence', boolean>>) {
+  return await (await request(`conversations/${id}/preferences`, { ...json(fields), method: 'PATCH' })).json() as ConversationPreference
+}
+
+export async function getPresence(id: string, signal: AbortSignal) {
+  return (await (await request(`conversations/${id}/presence`, { signal })).json() as { presence: Conversation['presence'] }).presence
+}
+
+export async function savedConversation(create: boolean, signal?: AbortSignal) {
+  const result = await request('conversations/saved', { method: create ? 'POST' : 'GET', signal })
+  return await result.json() as { id: string | null; membership_id?: string }
+}
+
+export async function getPins(id: string, signal: AbortSignal) {
+  return ((await (await request(`conversations/${id}/pins`, { signal })).json()) as ServerMessage[]).map(toMessage)
+}
+
+export async function updatePin(id: string, message: string | undefined, pin: boolean, notify = false) {
+  await request(`conversations/${id}/pins${message ? `/${message}` : ''}`,
+    pin ? json({ notify }) : { method: 'DELETE' })
+}
+
+export async function getReaders(id: string, message: string, signal: AbortSignal) {
+  return await (await request(`conversations/${id}/messages/${message}/readers`, { signal })).json() as Person[]
 }
 
 export async function sendMessage(id: string, content: string, clientId: string, reply?: string) {

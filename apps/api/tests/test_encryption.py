@@ -134,6 +134,9 @@ def test_migration_keeps_legacy_data_and_survives_interruption(client, credentia
     legacy = legacy_dir / backup.DATABASE
     with closing(backup.read_database(live.sqlite_path)) as source, closing(sqlite3.connect(legacy)) as target:
         source.backup(target)
+        # The legacy importer operates on databases that predate system activity.
+        target.execute('DELETE FROM messages WHERE id IN (SELECT message_id FROM group_activity)')
+        target.execute('DELETE FROM group_activity')
         target.executemany('UPDATE messages SET content=? WHERE id=?', [
             (MARKER, UUID(first['id']).hex), (MARKER, UUID(second['id']).hex), ('', UUID(public['message_id']).hex),
         ])

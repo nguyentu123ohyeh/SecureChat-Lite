@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, aliased
 from app.db.base import utc_now
 from app.models.account import User
 from app.models.chat import Conversation, ConversationMember, GroupInfo
+from app.models.messaging import SavedConversation
 from app.schemas.chat import GroupSummary, Person
 from app.schemas.groups import GroupMemberResponse, GroupResponse, GroupRole, NewGroup, UpdateGroup
 from app.services import chat
@@ -18,12 +19,14 @@ def list_groups(db: Session, actor_id: UUID) -> list[GroupSummary]:
         .join(ConversationMember, ConversationMember.conversation_id == GroupInfo.conversation_id)
         .join(Conversation, Conversation.id == GroupInfo.conversation_id)
         .where(ConversationMember.user_id == actor_id, ConversationMember.left_at.is_(None))
+        .where(~select(SavedConversation.user_id).where(SavedConversation.conversation_id == GroupInfo.conversation_id).exists())
         .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
     )
     return [chat.group_summary(info, count) for info, count in db.execute(query)]
 
 
 def get_group(db: Session, group_id: UUID, actor_id: UUID) -> GroupResponse:
+    group_access(db, group_id, actor_id)
     viewer = aliased(ConversationMember)
     creator = aliased(User)
     rows = db.execute(
@@ -76,7 +79,8 @@ def create_group(db: Session, actor_id: UUID, fields: NewGroup) -> UUID:
 
 
 def group_access(db: Session, group_id: UUID, actor_id: UUID) -> tuple[GroupInfo, ConversationMember]:
-    info = db.get(GroupInfo, group_id)
+    private = db.scalar(select(SavedConversation.user_id).where(SavedConversation.conversation_id == group_id))
+    info = db.get(GroupInfo, group_id) if private is None else None
     member = chat.membership(db, group_id, actor_id) if info else None
     if member is None:
         raise HTTPException(status_code=404, detail="Group not found")

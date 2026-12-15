@@ -6,6 +6,7 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.services.messaging import fold
 
 
 def build_engine(settings: Settings) -> Engine:
@@ -21,6 +22,7 @@ def build_engine(settings: Settings) -> Engine:
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _record):
         connection.create_function("casefold", 1, str.casefold, deterministic=True)
+        connection.create_function("search_fold", 1, fold, deterministic=True)
         cursor = connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()

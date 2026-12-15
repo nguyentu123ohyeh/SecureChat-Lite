@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { fileSize, supportedExtensions } from '../services/attachments'
@@ -24,15 +24,39 @@ interface Props {
   onBlur?: () => void
   onSend?: () => void
   retrySend?: boolean
+  mentionOptions?: { username: string; display_name: string }[]
 }
 
 export function ChatComposer({
   draft = '', sending, connected, typing, error, files = [], progress, notice,
   context, onCancelContext, onCancelUpload, offline, canSendEmpty,
-  onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend,
+  onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend, mentionOptions,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const listId = useId()
+  const [caret, setCaret] = useState(0)
+  const [active, setActive] = useState(0)
+  const [dismissed, setDismissed] = useState(false)
+  const mention = !dismissed && mentionOptions && draft.slice(0, caret).match(/(?:^|\s)@([^\s@]{0,64})$/u)
+  function fold(text: string) { return text.toLowerCase().replaceAll('đ', 'd').normalize('NFKD').replace(/\p{M}/gu, '') }
+  const choices = mention ? mentionOptions?.filter(item => fold(item.username).includes(fold(mention[1]))
+    || fold(item.display_name).includes(fold(mention[1]))).slice(0, 8) ?? [] : []
+  const selected = Math.min(active, choices.length - 1)
+
+  function useMention(username: string) {
+    if (!mention) return
+    const start = caret - mention[1].length - 1
+    const end = caret + (draft.slice(caret).match(/^[a-z0-9_.-]*/i)?.[0].length ?? 0)
+    const text = draft.slice(0, start) + `@${username} ` + draft.slice(end)
+    if (text.length > 4000) return
+    onChange?.(text)
+    setDismissed(true)
+    requestAnimationFrame(() => {
+      input.current?.focus()
+      input.current?.setSelectionRange(start + username.length + 2, start + username.length + 2)
+    })
+  }
   const canSend = Boolean(draft.trim() || files.length || canSendEmpty)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -67,6 +91,13 @@ export function ChatComposer({
         <button type="button" className="secondary-button" onClick={onCancelUpload}>Hủy tải lên</button>
       </div>}
       <form className="composer" onSubmit={submit} aria-busy={sending}>
+        {!!choices.length && <ul className="mention-options" id={listId} role="listbox" aria-label="Thành viên có thể nhắc đến">
+          {choices.map((person, index) => <li key={person.username} id={`${listId}-${index}`} role="option"
+            aria-selected={index === selected} onPointerDown={event => event.preventDefault()}
+            onClick={() => useMention(person.username)}>
+            <strong>{person.display_name}</strong> <span>@{person.username}</span>
+          </li>)}
+        </ul>}
         <input type="file" ref={picker} hidden multiple aria-label="Chọn tệp đính kèm"
           accept={supportedExtensions.map(extension => `.${extension}`).join(',')}
           onChange={event => {
@@ -85,7 +116,25 @@ export function ChatComposer({
           requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + emoji.length, start + emoji.length) })
         }} />
         <input ref={input} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending}
-          maxLength={4000} value={draft} onChange={event => onChange?.(event.target.value)} onBlur={onBlur} />
+          aria-autocomplete={mentionOptions ? 'list' : undefined} aria-controls={choices.length ? listId : undefined}
+          aria-activedescendant={choices.length ? `${listId}-${selected}` : undefined}
+          maxLength={4000} value={draft} onChange={event => {
+            setCaret(event.target.selectionStart ?? 0); setDismissed(false); setActive(0); onChange?.(event.target.value)
+          }} onSelect={event => setCaret(event.currentTarget.selectionStart ?? 0)}
+          onBlur={() => { setDismissed(true); onBlur?.() }}
+          onKeyDown={event => {
+            if (!choices.length || event.nativeEvent.isComposing) return
+            if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); useMention(choices[selected].username) }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              setActive((selected + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
+            }
+            if (event.key === 'Escape') { event.preventDefault(); setDismissed(true) }
+          }}
+          onPaste={event => {
+            const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'))
+            if (onFiles && !sending && images.length) { event.preventDefault(); onFiles(images) }
+          }} />
         <button className="send-button" disabled={!onSend || sending || !canSend} aria-label="Gửi tin nhắn">
           <ArrowUp size={19} aria-hidden="true" />
         </button>

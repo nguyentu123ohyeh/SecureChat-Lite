@@ -17,7 +17,26 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if (event.data === 'UPDATE') event.waitUntil(self.skipWaiting())
+  if (event.data?.type === 'notification-sound' && typeof event.data.enabled === 'boolean') {
+    event.waitUntil(notificationSound(event.data.enabled))
+  }
 })
+
+function notificationSound(enabled) {
+  return new Promise(resolve => {
+    const opening = indexedDB.open('securechat-device-options', 1)
+    opening.onupgradeneeded = () => opening.result.createObjectStore('preferences')
+    opening.onerror = () => resolve(false)
+    opening.onsuccess = () => {
+      const db = opening.result
+      const tx = db.transaction('preferences', enabled === undefined ? 'readonly' : 'readwrite')
+      const store = tx.objectStore('preferences')
+      const reading = enabled === undefined ? store.get('notification-sound') : store.put(enabled, 'notification-sound')
+      tx.oncomplete = () => { const value = reading.result; db.close(); resolve(value === true) }
+      tx.onabort = tx.onerror = () => { db.close(); resolve(false) }
+    }
+  })
+}
 
 self.addEventListener('fetch', event => {
   const { request } = event
@@ -36,17 +55,23 @@ self.addEventListener('fetch', event => {
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 self.addEventListener('push', event => {
-  let id
-  try { id = event.data?.json()?.conversation_id } catch { return }
+  let data
+  try { data = event.data?.json() } catch { return }
+  const id = data?.conversation_id
   if (typeof id !== 'string' || !uuid.test(id)) return
+  const message = typeof data.message_id === 'string' && uuid.test(data.message_id) ? data.message_id : undefined
+  const bodies = new Map([['mention', 'Bạn được nhắc đến trong một hội thoại.'], ['invite', 'Bạn được thêm vào một nhóm.'],
+    ['pin', 'Có một tin nhắn mới được ghim.']])
   event.waitUntil(Promise.all([
-    self.registration.showNotification('SecureChat Lite', {
-      body: 'Bạn có tin nhắn mới.',
+    notificationSound().then(sound => self.registration.showNotification('SecureChat Lite', {
+      body: bodies.get(data.kind) ?? 'Bạn có tin nhắn mới.',
       icon: '/icons/icon-192.png',
-      tag: 'securechat-message',
-      data: { id },
-    }),
-    self.navigator.setAppBadge?.(1)?.catch(() => {}),
+      tag: data.kind === 'mention' ? 'securechat-mention' : 'securechat-message',
+      silent: !sound,
+      data: { id, message },
+    })),
+    self.navigator.setAppBadge?.(Number.isSafeInteger(data.unread_count) && data.unread_count > 0
+      ? data.unread_count : 1)?.catch(() => {}),
   ]))
 })
 
@@ -55,5 +80,15 @@ self.addEventListener('notificationclick', event => {
   const url = new URL('/', self.location.origin)
   const id = event.notification.data?.id
   if (typeof id === 'string' && uuid.test(id)) url.searchParams.set('chat', id)
-  event.waitUntil(self.clients.openWindow(url.href))
+  const message = event.notification.data?.message
+  if (typeof message === 'string' && uuid.test(message)) url.searchParams.set('message', message)
+  event.waitUntil((async () => {
+    const active = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+      .find(client => new URL(client.url).origin === url.origin && new URL(client.url).pathname === '/')
+    if (active && 'navigate' in active) {
+      const opened = await active.navigate(url.href).catch(() => null)
+      if (opened) { await opened.focus(); return }
+    }
+    await self.clients.openWindow(url.href)
+  })())
 })

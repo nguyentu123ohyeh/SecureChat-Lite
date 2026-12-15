@@ -105,6 +105,9 @@ class MessageResponse(BaseModel):
     has_reply: bool = False
     forwarded: bool = False
     recalled: bool = False
+    system: bool = False
+    mention_labels: list[str] = Field(default_factory=list)
+    mentioned: bool = False
 
     @field_serializer("created_at", "edited_at")
     def serialize_utc(self, value: datetime | None) -> str | None:
@@ -135,6 +138,7 @@ class GroupConversationResponse(BaseModel):
     last_message: MessageResponse | None
     unread_count: int
     last_read_at: datetime | None = None
+    unread_mention_id: UUID | None = None
 
 
 ConversationResponse = Annotated[
@@ -148,8 +152,15 @@ class MessagePage(BaseModel):
 
 
 class MessageSearch(BaseModel):
-    query: str = Field(min_length=1, max_length=100)
+    model_config = ConfigDict(extra='forbid')
+    query: str = Field(default='', max_length=100)
     before: UUID | None = None
+    sender: UUID | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+    kind: Literal['text', 'image', 'video', 'document', 'link'] | None = None
+    mentioned: bool = False
+    filename_only: bool = False
 
 
 class TypingEvent(BaseModel):

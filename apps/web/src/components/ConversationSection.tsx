@@ -9,17 +9,18 @@ interface Props {
   selectedId?: string
   onSelect: (id: string, trigger: HTMLButtonElement) => void
   onCreateGroup?: (trigger: HTMLButtonElement) => void
+  label?: string
 }
 
-export function ConversationSection({ kind, conversations, selectedId, onSelect, onCreateGroup }: Props) {
+export function ConversationSection({ kind, conversations, selectedId, onSelect, onCreateGroup, label }: Props) {
   const group = kind === 'group'
   const Icon = group ? UsersRound : UserRound
-  const headingId = `conversations-${kind}`
+  const headingId = label ? 'conversations-pinned' : `conversations-${kind}`
 
   return (
     <section className="conversation-section" aria-labelledby={headingId}>
       <div className="conversation-section-heading">
-        <h2 id={headingId}><Icon size={16} aria-hidden="true" /> {group ? 'Nhóm' : 'Chat cá nhân'}</h2>
+        <h2 id={headingId}><Icon size={16} aria-hidden="true" /> {label ?? (group ? 'Nhóm' : 'Chat cá nhân')}</h2>
         {group && onCreateGroup && <button type="button" className="icon-button group-create-button"
           aria-label="Tạo nhóm" title="Tạo nhóm" onClick={event => onCreateGroup(event.currentTarget)}>
           <Plus size={18} aria-hidden="true" />
@@ -34,7 +35,7 @@ export function ConversationSection({ kind, conversations, selectedId, onSelect,
                 <button className="conversation" type="button"
                   aria-current={conversation.id === selectedId ? 'true' : undefined}
                   onClick={event => onSelect(conversation.id, event.currentTarget)}>
-                  <Avatar name={conversation.name} src={conversation.avatarUrl} group={group} />
+                  <Avatar name={conversation.name} src={conversation.avatarUrl} group={conversation.kind === 'group'} />
                   <span className="conversation-content">
                     <span className="conversation-title">
                       <strong>{conversation.name}</strong>
@@ -43,6 +44,7 @@ export function ConversationSection({ kind, conversations, selectedId, onSelect,
                     {(conversation.lastMessage || unread > 0) && (
                       <span className="conversation-preview">
                         <span>{conversation.lastMessage?.text}</span>
+                        {conversation.unreadMention && <span className="mention-badge" aria-label="Có tin nhắc đến bạn">@</span>}
                         {unread > 0 && (
                           <>
                             <span className="unread-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
