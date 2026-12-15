@@ -26,7 +26,7 @@ export function useChatSocket(onRefresh: () => void) {
     }
 
     function connect() {
-      if (stopped || !navigator.onLine) return
+      if (stopped || !navigator.onLine || socket.current) return
       const connection = new WebSocket(socketUrl())
       socket.current = connection
       watchdog = window.setTimeout(() => restart(), 8000)
@@ -83,10 +83,13 @@ export function useChatSocket(onRefresh: () => void) {
     function networkRestored() { setOffline(false); drop(); delay = 300; connect() }
     function restart() { drop(); retry = window.setTimeout(connect, delay); delay = Math.min(delay * 2, 8000) }
     let hidden = 0
-    function resume() {
+    function resume(event: Event) {
       if (document.visibilityState === 'hidden') { hidden = Date.now(); return }
-      if (navigator.onLine && (socket.current?.readyState !== WebSocket.OPEN || (hidden && Date.now() - hidden > 10000))) {
+      const reconnect = (event as PageTransitionEvent).persisted || (hidden !== 0 && Date.now() - hidden > 10000)
+      if (navigator.onLine && (reconnect || !socket.current)) {
         networkRestored()
+      } else if (hidden) {
+        onRefresh()
       }
       hidden = 0
     }

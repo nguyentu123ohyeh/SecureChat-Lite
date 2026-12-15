@@ -19,6 +19,7 @@ import { PasswordDialog } from '../components/PasswordDialog'
 import { ThemeButton } from '../components/ThemeButton'
 import type { ThemeControls } from '../components/ThemeButton'
 import { useChat } from '../hooks/useChat'
+import { useNotificationSound } from '../hooks/useNotificationSound'
 import { logout } from '../services/auth'
 import { getPreferences, getPresence, savedConversation, setPreference } from '../services/chat'
 import type { ConversationPreference } from '../services/chat'
@@ -61,6 +62,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [archived, setArchived] = useState(false)
   const [saved, setSaved] = useState<string>()
   const [preferences, setPreferences] = useState<Record<string, ConversationPreference>>({})
+  const [preferencesReady, setPreferencesReady] = useState(false)
   const [preferencesVersion, setPreferencesVersion] = useState(0)
   const [settingsError, setSettingsError] = useState('')
   const [online, setOnline] = useState<{ id: string; value: Conversation['presence'] }>()
@@ -71,6 +73,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const lastConversationButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const chat = useChat(query.trim(), onLogout)
+  useNotificationSound(account.id, chat.socket.subscribe, preferencesReady ? preferences : null)
   const { conversations, refresh } = chat
   const selected = conversations.find(item => item.id === selectedId)
   const activeId = selected?.id
@@ -122,7 +125,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
 
   useEffect(() => {
     const controller = new AbortController()
-    void getPreferences(controller.signal).then(setPreferences, error => {
+    void getPreferences(controller.signal).then(items => {
+      if (!controller.signal.aborted) { setPreferences(items); setPreferencesReady(true) }
+    }, error => {
       if (!controller.signal.aborted) chat.handleAuthError(error)
     })
     return () => controller.abort()
@@ -158,17 +163,32 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
     const viewport = window.visualViewport
     const element = workspace.current
     if (!viewport || !element) return
-    const resize = () => {
-      if (matchMedia(smallScreen).matches && viewport.scale === 1 && element.contains(document.activeElement)
-        && document.activeElement?.matches('input, textarea')) {
-        element.style.setProperty('--workspace-height', `${viewport.height}px`)
-      } else element.style.removeProperty('--workspace-height')
+    let frame = 0
+    const update = () => {
+      const editing = element.contains(document.activeElement) && document.activeElement?.matches('input, textarea')
+      const usesVisualViewport = matchMedia(smallScreen).matches && Math.abs(viewport.scale - 1) < 0.02 && editing
+      if (usesVisualViewport) {
+        element.style.setProperty('--workspace-height', `${Math.round(viewport.height)}px`)
+        element.style.setProperty('--viewport-offset', `${Math.max(0, Math.round(viewport.offsetTop))}px`)
+        element.toggleAttribute('data-keyboard', document.documentElement.clientHeight - viewport.height > 100)
+      } else {
+        element.style.removeProperty('--workspace-height')
+        element.style.removeProperty('--viewport-offset')
+        element.removeAttribute('data-keyboard')
+      }
     }
+    const resize = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(update) }
     viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    window.addEventListener('resize', resize)
     element.addEventListener('focusin', resize)
     element.addEventListener('focusout', resize)
+    resize()
     return () => {
+      cancelAnimationFrame(frame)
       viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
+      window.removeEventListener('resize', resize)
       element.removeEventListener('focusin', resize)
       element.removeEventListener('focusout', resize)
     }

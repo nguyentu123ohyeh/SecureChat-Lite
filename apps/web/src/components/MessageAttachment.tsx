@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react'
 import { Download, FileArchive, FileSpreadsheet, FileText, Image, Play, Trash2, X } from 'lucide-react'
 import type { Attachment } from '../types/chat'
-import { attachmentError, deleteAttachment, downloadAttachment, fileSize, previewText, previewUrl, textPreviewLimit } from '../services/attachments'
+import { attachmentError, deleteAttachment, downloadAttachment, fileSize, pdfPreviewLimit,
+  previewText, previewUrl, textPreviewLimit } from '../services/attachments'
+const PdfPreview = lazy(() => import('./PdfPreview').catch(() => ({
+  default: () => <p role="alert">Trình xem PDF chưa tải được. Thử lại khi có mạng.</p>,
+})))
 
 interface Props {
   file: Attachment
@@ -9,7 +13,7 @@ interface Props {
   onRemoved?: (id: string) => void
 }
 
-export function MessageAttachment({ file, own, onRemoved }: Props) {
+export const MessageAttachment = memo(function MessageAttachment({ file, own, onRemoved }: Props) {
   const [dialog, setDialog] = useState<'preview' | 'remove' | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -22,6 +26,7 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
   const isImage = file.mime_type.startsWith('image/')
   const isVideo = file.mime_type === 'video/mp4'
   const isText = file.mime_type === 'text/plain' && file.file_size <= textPreviewLimit
+  const isPdf = file.mime_type === 'application/pdf' && file.file_size <= pdfPreviewLimit
   const Icon = isImage ? Image : file.file_extension === 'zip' ? FileArchive
     : ['xls', 'xlsx'].includes(file.file_extension) ? FileSpreadsheet : FileText
   const url = (isImage || isVideo) && !file.deleted_at ? previewUrl(file.id) : undefined
@@ -72,12 +77,13 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
 
   return (
     <div className="message-attachment">
-      {(url || isText && !file.deleted_at) && !imageUnavailable && (
+      {(url || (isPdf || isText) && !file.deleted_at) && !imageUnavailable && (
         <button type="button" className="attachment-thumbnail"
           aria-label={`Xem trước ${file.original_filename}`} onClick={() => { setError(''); setDialog('preview') }}>
-          {isText ? <span className="video-thumbnail"><FileText size={20} aria-hidden="true" /> Xem văn bản</span>
+          {isText || isPdf ? <span className="video-thumbnail"><FileText size={20} aria-hidden="true" />
+            {isPdf ? 'Xem PDF' : 'Xem văn bản'}</span>
             : isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
-            : <img src={url} loading="lazy" alt={file.original_filename} onError={() => setImageUnavailable(true)} />}
+            : <img src={url} loading="lazy" decoding="async" alt={file.original_filename} onError={() => setImageUnavailable(true)} />}
         </button>
       )}
       <div className="attachment-file-row">
@@ -114,7 +120,8 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
               onClick={() => setDialog(null)}><X size={20} aria-hidden="true" /></button>
           </header>
           {dialog === 'preview'
-            ? isText ? (text === undefined && !error ? <p role="status">Đang tải văn bản…</p>
+            ? isPdf ? <Suspense fallback={<p role="status">Đang mở trình xem PDF…</p>}><PdfPreview file={file} /></Suspense>
+              : isText ? (text === undefined && !error ? <p role="status">Đang tải văn bản…</p>
               : <pre className="attachment-text-preview">{text}</pre>)
               : url && (isVideo ? <video className="attachment-preview" src={url} controls playsInline preload="metadata"
               aria-label={file.original_filename} onError={() => setError('Không thể phát video.')} />
@@ -140,4 +147,4 @@ export function MessageAttachment({ file, own, onRemoved }: Props) {
       )}
     </div>
   )
-}
+})

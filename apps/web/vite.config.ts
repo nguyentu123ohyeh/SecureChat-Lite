@@ -30,7 +30,7 @@ const pwa: Plugin = {
   name: 'securechat-pwa',
   apply: 'build',
   generateBundle(_options, bundle) {
-    const urls = Object.keys(bundle).filter(path => /^assets\/[^/]+\.(?:js|css)$/.test(path)).sort()
+    const urls = Object.keys(bundle).filter(path => /^assets\/[^/]+\.(?:js|css)$/.test(path) && !/pdf/i.test(path)).sort()
       .map(path => `/${path}`)
     const worker = readFileSync(new URL('./src/service-worker.js', import.meta.url), 'utf8')
     const offline = readFileSync(new URL('./public/offline.html', import.meta.url))
@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), previewSecurity, pwa],
+    worker: { format: 'es' },
     envDir,
     server: { host: '127.0.0.1', strictPort: true, proxy },
     preview: { host: '127.0.0.1', strictPort: true, proxy },

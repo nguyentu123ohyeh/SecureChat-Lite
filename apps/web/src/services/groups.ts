@@ -60,8 +60,30 @@ export function updateGroup(id: string, name: string, description: string) {
   return groupRequest(`groups/${id}`, json('PATCH', { name, description: description || null }))
 }
 
-export function uploadGroupAvatar(id: string, file: File) {
-  return groupRequest(`groups/${id}/avatar`, { method: 'POST', body: file })
+export async function uploadGroupAvatar(id: string, file: File) {
+  let body: Blob = file
+  if (file.size > 2 * 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      try {
+        const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error()
+        context.fillStyle = '#fff'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        body = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+          value => value ? resolve(value) : reject(new Error()), 'image/jpeg', 0.88,
+        ))
+      } finally { bitmap.close() }
+    } catch {
+      throw new ApiError(415, 'Invalid avatar image')
+    }
+  }
+  return groupRequest(`groups/${id}/avatar`, { method: 'POST', body })
 }
 
 export function addGroupMember(id: string, userId: string) {

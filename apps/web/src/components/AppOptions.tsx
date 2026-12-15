@@ -51,6 +51,7 @@ type PushSettings = { public_key: string | null; enabled: boolean }
 export function AppOptions({ onClose }: { onClose: () => void }) {
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
   const [active, setActive] = useState(false)
+  const [deviceSubscription, setDeviceSubscription] = useState<PushSubscription | null>(null)
   const [waiting, setWaiting] = useState<ServiceWorker>()
   const [settings, setSettings] = useState<PushSettings>()
   const [status, setStatus] = useState('')
@@ -83,6 +84,9 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
       navigator.serviceWorker.addEventListener('controllerchange', update)
       track()
       update()
+      void current.pushManager?.getSubscription().then(value => {
+        if (!controller.signal.aborted) setDeviceSubscription(value)
+      }).catch(() => {})
       void current.update().catch(() => {})
       const sync = window.setInterval(update, 1000)
       cleanup = () => {
@@ -122,12 +126,13 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         await request('push/subscription', { method: 'DELETE' })
         setSettings({ ...settings, enabled: false })
         await clearDeviceNotifications()
+        setDeviceSubscription(null)
       } else {
-        if (await Notification.requestPermission() !== 'granted') {
+        if (Notification.permission === 'denied') {
           setStatus('Hãy cấp quyền thông báo trong phần cài đặt của trình duyệt hoặc thiết bị.')
           return
         }
-        const existing = await worker.pushManager.getSubscription()
+        const existing = deviceSubscription
         const subscription = existing ?? await worker.pushManager.subscribe({
           userVisibleOnly: true, applicationServerKey: keyBytes(settings.public_key),
         })
@@ -140,9 +145,16 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
           if (!existing) await subscription.unsubscribe().catch(() => {})
           throw error
         }
+        setDeviceSubscription(subscription)
         setSettings({ ...settings, enabled: true })
       }
-    } catch { setStatus('Không thể cập nhật thông báo. Vui lòng thử lại.') }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setStatus('Trình duyệt chưa kết nối được dịch vụ push. Kiểm tra mạng và thử lại từ ứng dụng đã cài.')
+      } else if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        setStatus('Quyền thông báo chưa được cấp. Kiểm tra cài đặt của trình duyệt hoặc thiết bị.')
+      } else setStatus('Không thể cập nhật thông báo. Vui lòng thử lại.')
+    }
     finally { setPending(false) }
   }
 

@@ -14,6 +14,8 @@
   position: absolute; inset: auto 0 calc(100% + 8px) 0; max-height: 45dvh; overflow: auto; z-index: 10;
   list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border);
   border-radius: 11px; box-shadow: var(--panel-shadow);
+  max-height: min(45dvh, calc(var(--workspace-height, 100dvh) * .4));
+  overscroll-behavior: contain;
 }
 .mention-options li { padding: 10px; border-radius: 7px; cursor: pointer; overflow-wrap: anywhere; }
 .mention-options li[aria-selected="true"], .mention-options li:hover { background: var(--selected); }
@@ -37,5 +39,23 @@
 .search-navigation { margin-block: 8px; flex-wrap: wrap; font-size: .82rem; }
 .message-search-results mark { background: var(--selected); color: var(--accent); font-weight: 700; }
 .conversation-library-info { display: grid; gap: 7px; margin-block: 10px; }
+.library-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.library-tabs [aria-pressed="true"] { background: var(--selected); color: var(--accent); }
 .shared-link { display: block; color: var(--accent); overflow-wrap: anywhere; padding-block: 5px; }
 .attachment-text-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 56dvh; overflow: auto; }
+.message-pin { display: inline-flex; color: var(--accent); }
+.message-entry { outline: 2px solid transparent; outline-offset: 1px; border-radius: 10px; }
+.message { content-visibility: auto; contain-intrinsic-size: auto 62px; }
+.pdf-preview { min-width: 0; overflow: auto; }
+.pdf-preview canvas { display: block; max-width: 100%; height: auto; margin: auto; background: #fff; }
+.pdf-preview canvas[hidden] { display: none; }
+@media (pointer: coarse) {
+  .message { -webkit-touch-callout: none; touch-action: pan-y; }
+}
+@media (max-width: 700px) {
+  html:has(.workspace), body:has(.workspace) { overflow: hidden; overscroll-behavior: none; }
+  .workspace { position: relative; top: var(--viewport-offset, 0px); }
+  .workspace[data-keyboard] .composer-area { padding-bottom: 8px; }
+  .workspace :is(input:not([type="file"]), textarea, select) { font-size: 16px; }
+  .workspace .group-dialog { max-height: min(80dvh, calc(var(--workspace-height, 100dvh) - 20px)); }
+}

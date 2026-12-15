@@ -267,6 +267,86 @@ try {
     await see(a, 'Ghi chú tổng hợp riêng')
     console.log('PASS Day 15 group activity, keyboard mention, private mention badge, pin, filtered search, conversation pin and Saved Messages.')
   }
+  if (fixture.day16) {
+    stage = 'Day 16 multiple pins across tabs and reconnect'
+    await openConversation(a, fixture.group)
+    const fixtures = ['Tin ghim hai', 'Tin ghim ba']
+    for (const content of fixtures) {
+      stage = 'Day 16 sending ' + content
+      await editor(a).fill(content)
+      assert.equal(await editor(a).inputValue(), content)
+      await button(a, 'Gửi tin nhắn').click({ timeout })
+      await see(a, content)
+      await see(b, content)
+      stage = 'Day 16 multiple pin updates'
+      await menu(a, content, 'Ghim tin nhắn', true)
+      await button(a.getByRole('dialog'), 'Ghim không thông báo').click()
+      await a.getByRole('dialog').waitFor({ state: 'hidden', timeout })
+    }
+    await button(b, '3 tin đã ghim').waitFor({ timeout })
+    await b.getByRole('button', { name: /Ghim · Tin ghim ba/ }).click()
+    const highlighted = timeline(b).locator('.message-entry').filter({ hasText: 'Tin ghim ba' })
+    await highlighted.getByLabel('Tin nhắn đã ghim').waitFor({ timeout })
+    const highlightedId = await highlighted.getAttribute('id')
+    await b.waitForFunction(id => document.getElementById(id)?.getAnimations().length > 0, highlightedId, { timeout })
+    await mobile.setOffline(true)
+    await menu(a, 'Tin ghim ba', 'Bỏ ghim tin nhắn', true)
+    await button(a, '2 tin đã ghim').waitFor({ timeout })
+    await mobile.setOffline(false)
+    await button(b, '2 tin đã ghim').waitFor({ timeout })
+    await b.reload()
+    await button(b, '2 tin đã ghim').waitFor({ timeout })
+
+    stage = 'Day 16 touch mention, menu and keyboard viewport'
+    await editor(b).fill('@fixture-a')
+    await b.getByRole('option', { name: /fixture-alice/ }).tap()
+    assert.match(await editor(b).inputValue(), /@fixture-alice /)
+    await editor(b).focus()
+    await b.evaluate(() => {
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: 480 })
+      Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 42 })
+      visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await b.waitForFunction(() => document.querySelector('.workspace')?.getBoundingClientRect().top === 42)
+    assert.ok(await editor(b).evaluate(input => input.getBoundingClientRect().bottom <= 522))
+    await b.evaluate(() => {
+      Reflect.deleteProperty(visualViewport, 'height')
+      Reflect.deleteProperty(visualViewport, 'offsetTop')
+      visualViewport.dispatchEvent(new Event('resize'))
+    })
+    await menu(b, 'Tin ghim hai', 'Trả lời')
+    await button(b, 'Bỏ thao tác tin nhắn').click()
+    await editor(b).fill('')
+
+    stage = 'Day 16 avatar realtime, library tabs and PDF canvas'
+    await a.locator('summary[aria-label="Thông tin nhóm"]').click()
+    await button(a, 'Chỉnh sửa nhóm').click()
+    await a.locator('#group-avatar').setInputFiles(fixture.avatar)
+    await button(a, 'Lưu thay đổi').click()
+    await b.locator('.chat-header > .avatar img').waitFor({ timeout })
+    await b.waitForFunction(() => document.querySelector('.chat-header > .avatar img')?.naturalWidth > 0)
+    await timeline(b).locator('.system-activity').filter({ hasText: 'đã đổi ảnh đại diện' }).waitFor({ timeout })
+    await a.locator('input[type=file]').setInputFiles(fixture.pdf)
+    await send(a, 'PDF tổng hợp kiểm thử')
+    await button(b, 'Xem trước sample.pdf').click({ timeout })
+    await b.getByLabel('Trang PDF 1', { exact: true }).waitFor({ timeout })
+    await b.waitForFunction(() => {
+      const canvas = document.querySelector('.pdf-preview canvas')
+      if (!canvas || canvas.hidden) return false
+      const pixel = canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
+      return pixel[3] === 255 && pixel[1] > pixel[0] + 20
+    })
+    await button(b.getByRole('dialog'), 'Đóng').click()
+    await b.getByRole('heading', { name: fixture.group, exact: true }).getByRole('button').click()
+    await button(b.getByRole('dialog'), 'Kho thông tin hội thoại').click()
+    await button(b.getByRole('dialog'), 'Hình ảnh').click()
+    await button(b.getByRole('dialog'), 'Video').waitFor({ timeout })
+    await button(b.getByRole('dialog'), 'Đường dẫn').waitFor({ timeout })
+    await button(b.getByRole('dialog'), 'Tin nhắn đã ghim (2)').click()
+    await b.getByRole('dialog').getByRole('button').filter({ hasText: 'Tin ghim hai' }).click()
+    if (fixture.screenshots) await b.screenshot({ path: join(fixture.screenshots, `${fixture.browser}-day16-pins.png`) })
+    console.log('PASS Day 16 three pins, synchronized unpin, touch mention/menu, simulated keyboard viewport, avatar, library tabs and PDF.')
+  }
   console.log('PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).')
   if (fixture.profiles) {
     stage = 'browser restart without restore'

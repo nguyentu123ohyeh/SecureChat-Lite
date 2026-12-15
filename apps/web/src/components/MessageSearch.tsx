@@ -7,8 +7,18 @@ import type { ChatMessage, Conversation } from '../types/chat'
 import { GroupDialog } from './GroupDialog'
 import { MessageTime } from './MessageTime'
 import { MessageAttachment } from './MessageAttachment'
+import type { Attachment } from '../types/chat'
 
 export const foldSearch = (text: string) => text.toLowerCase().replaceAll('đ', 'd').normalize('NFKD').replace(/\p{M}/gu, '')
+const libraryTabs = [['image', 'Hình ảnh'], ['video', 'Video'], ['document', 'Tài liệu'],
+  ['link', 'Đường dẫn'], ['pins', 'Tin nhắn đã ghim']] as const
+type LibraryTab = typeof libraryTabs[number][0]
+
+function fileType(file: Attachment) {
+  if (file.mime_type.startsWith('image/')) return 'image'
+  if (file.mime_type.startsWith('video/')) return 'video'
+  return 'document'
+}
 
 function Highlight({ value, term }: { value: string; term: string }) {
   const wanted = foldSearch(term)
@@ -25,7 +35,7 @@ function Highlight({ value, term }: { value: string; term: string }) {
 }
 
 export function MessageSearch({ id, onClose, onLocate, onAuthError, participants = [], conversations = [],
-  onPerson, onConversation, library = false, accountId, administrators, description, pins = [] }: {
+  onPerson, onConversation, library = false, accountId, administrators, description, pins = [], revision }: {
   id?: string
   onClose: () => void
   onLocate: (id: string, conversation?: string) => void
@@ -39,12 +49,14 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
   administrators?: string[]
   description?: string
   pins?: ChatMessage[]
+  revision?: number
 }) {
   const [query, setQuery] = useState('')
   const [sender, setSender] = useState('')
   const [since, setSince] = useState('')
   const [until, setUntil] = useState('')
   const [kind, setKind] = useState<SearchFilters['kind']>(library ? 'document' : undefined)
+  const [tab, setTab] = useState<LibraryTab>('document')
   const [mentioned, setMentioned] = useState(false)
   const [results, setResults] = useState<ChatMessage[]>([])
   const [people, setPeople] = useState<Person[]>([])
@@ -53,6 +65,7 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
   const [index, setIndex] = useState(0)
   const [status, setStatus] = useState<'idle' | 'pending' | 'done' | 'error'>('idle')
   const active = useRef<AbortController>(null)
+  const loadedFilters = useRef<SearchFilters>({ query: '', kind: 'document' })
   const resultNodes = useRef(new Map<string, HTMLLIElement>())
   useEffect(() => () => active.current?.abort(), [])
 
@@ -60,6 +73,7 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
     active.current?.abort()
     const controller = new AbortController()
     active.current = controller
+    loadedFilters.current = filters
     setSubmitted(filters)
     if (!before) { setCursor(null); setResults([]); setPeople([]); setIndex(0) }
     setStatus('pending')
@@ -76,6 +90,16 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
     }
   }
 
+  useEffect(() => {
+    if (library && tab !== 'pins') void find(loadedFilters.current)
+    else if (!library) {
+      active.current?.abort()
+      setResults([])
+      setCursor(null)
+      setStatus('idle')
+    }
+  }, [revision, id])
+
   function date(value: string, end = false) {
     if (!value) return undefined
     const day = new Date(`${value}T00:00:00`)
@@ -87,6 +111,18 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
     event.preventDefault()
     if (id || query.trim()) void find({ query: query.trim(), sender: sender || undefined,
       since: date(since), until: date(until, true), kind, mentioned, filename_only: library && kind !== 'link' })
+  }
+
+  function showTab(next: LibraryTab) {
+    setTab(next)
+    if (next === 'pins') {
+      active.current?.abort()
+      setStatus('idle')
+      return
+    }
+    setKind(next)
+    setQuery('')
+    void find({ query: '', kind: next, sender: sender || undefined, since: date(since), until: date(until, true) })
   }
 
   function step(direction: number) {
@@ -109,7 +145,7 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
         <span><Highlight value={item.text || item.attachments.filter(file => !file.deleted_at).map(file => file.original_filename).join(', ')}
           term={submitted.query} /></span>
       </button>
-      {library && item.attachments.filter(file => !file.deleted_at && (!submitted.query ||
+      {library && item.attachments.filter(file => !file.deleted_at && (tab === 'pins' || fileType(file) === submitted.kind) && (!submitted.query ||
         foldSearch(file.original_filename).includes(foldSearch(submitted.query)))).map(file =>
         <MessageAttachment key={file.id} file={file} own={file.uploader_id === accountId} />)}
       {library && submitted.kind === 'link' && (item.text.match(/https?:\/\/[^\s<>]+/gi) ?? []).map((link, index) =>
@@ -126,14 +162,17 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
       </details>}
       {!!administrators?.length && <details><summary>Quản trị viên ({administrators.length})</summary>
         <ul>{administrators.map((name, index) => <li key={index}>{name}</li>)}</ul></details>}
-      {!!pins.length && <details><summary>Tin đã ghim ({pins.length})</summary>
-        <ul className="message-search-results">{pins.map(result)}</ul></details>}
+      <nav className="library-tabs" aria-label="Chuyên mục kho thông tin">
+        {libraryTabs.map(([key, label]) => <button key={key} className="secondary-button" type="button"
+          aria-pressed={key === tab} onClick={() => showTab(key)}>{label}{key === 'pins' ? ` (${pins.length})` : ''}</button>)}
+      </nav>
     </div>}
+    {library && tab === 'pins' ? <ul className="message-search-results">{pins.map(result)}</ul> : <>
     <form className="advanced-search" onSubmit={submit}>
       <div className="message-search-form">
         <label className="search-field">
           <Search size={17} aria-hidden="true" />
-          <input type="search" autoFocus value={query} onChange={event => setQuery(event.target.value)}
+          <input type="search" autoFocus={!library} value={query} onChange={event => setQuery(event.target.value)}
             maxLength={100} aria-label="Nội dung tìm kiếm" placeholder={library ? 'Tên tài liệu' : 'Nhập từ khóa'} />
         </label>
         <button className="primary-button" disabled={!id && !query.trim()}>Tìm</button>
@@ -144,10 +183,10 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
         </select></label>}
         <label>Từ ngày<input type="date" value={since} onChange={event => setSince(event.target.value)} /></label>
         <label>Đến ngày<input type="date" value={until} onChange={event => setUntil(event.target.value)} /></label>
-        <label>Loại nội dung<select value={kind ?? ''} onChange={event => setKind((event.target.value || undefined) as SearchFilters['kind'])}>
+        {!library && <label>Loại nội dung<select value={kind ?? ''} onChange={event => setKind((event.target.value || undefined) as SearchFilters['kind'])}>
           <option value="">Tất cả</option><option value="text">Văn bản</option><option value="image">Ảnh</option>
           <option value="video">Video</option><option value="document">Tài liệu</option><option value="link">Đường dẫn</option>
-        </select></label>
+        </select></label>}
         {!library && <label><input type="checkbox" checked={mentioned} onChange={event => setMentioned(event.target.checked)} /> Nhắc đến tôi</label>}
       </fieldset>}
     </form>
@@ -175,5 +214,6 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
     <ul className="message-search-results">{results.map(result)}</ul>
     {cursor && <button className="secondary-button" disabled={status === 'pending'}
       onClick={() => { void find(submitted, cursor) }}>Tìm trong tin cũ hơn</button>}
+    </>}
   </GroupDialog>
 }

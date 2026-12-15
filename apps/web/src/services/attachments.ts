@@ -97,10 +97,16 @@ async function verifiedAttachment(file: Attachment, signal: AbortSignal, onProgr
 }
 
 export const textPreviewLimit = 256 * 1024
+export const pdfPreviewLimit = 12 * 1024 * 1024
 
 export async function previewText(file: Attachment, signal: AbortSignal) {
   if (file.mime_type !== 'text/plain' || file.file_size > textPreviewLimit) throw new Error('Text preview unavailable')
   return (await verifiedAttachment(file, signal)).text()
+}
+
+export async function previewPdf(file: Attachment, signal: AbortSignal) {
+  if (file.mime_type !== 'application/pdf' || file.file_size > pdfPreviewLimit) throw new Error('PDF preview unavailable')
+  return (await verifiedAttachment(file, signal)).arrayBuffer()
 }
 
 export async function downloadAttachment(file: Attachment, signal: AbortSignal, onProgress: (value: number) => void) {

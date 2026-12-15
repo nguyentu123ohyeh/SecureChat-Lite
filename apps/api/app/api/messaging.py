@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.api.auth import Db, check_origin
 from app.api.chat import ChatUser, ChatWriter
@@ -113,8 +113,17 @@ def pin_rows(db, member):
 @router.get('/{conversation_id}/pins', response_model=list[MessageResponse])
 def list_pins(db: Db, actor: ChatUser, conversation_id: UUID):
     member = chat.require_member(db, conversation_id, actor.id)
-    messages = (chat.visible_message(db, member, item.message_id) for item in pin_rows(db, member))
-    return [chat.message_response(db, item, db.get(User, item.sender_id), actor.id) for item in messages if item]
+    query = select(Message, User).join(PinnedMessage, PinnedMessage.message_id == Message.id).join(
+        Conversation, Conversation.id == Message.conversation_id,
+    ).join(User, User.id == Message.sender_id).where(
+        PinnedMessage.conversation_id == conversation_id, Message.conversation_id == conversation_id,
+        Message.deleted_at.is_(None), chat.not_hidden(Message.id, actor.id),
+        or_(Conversation.type == 'direct', chat.in_membership_period(conversation_id, actor.id, Message.created_at)),
+    ).order_by(PinnedMessage.pinned_at.desc(), PinnedMessage.message_id.desc())
+    rows = db.execute(query).all()
+    metadata = chat.message_metadata(db, [message.id for message, _ in rows], actor.id)
+    return [chat.message_response(db, message, user, actor.id, metadata=metadata[message.id], member=member)
+            for message, user in rows]
 
 
 def pin_access(db, actor, conversation_id):

@@ -4,12 +4,14 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import COOKIE_NAME, COOKIE_PATH, hash_password, verify_password
+from app.core.security import COOKIE_NAME, COOKIE_PATH, hash_password, hash_session_token, verify_password
 from app.db.account_lock import lock_account_writes
 from app.db.base import utc_now
 from app.db.session import get_db
+from app.models.account import Session as LoginSession
 from app.schemas.auth import ChangePassword, LoginRequest, UserResponse
 from app.services.auth import revoke_session, revoke_user_sessions, session_user, start_session
 from app.services.login_throttle import refund_success, reserve_login, throttled
@@ -17,6 +19,7 @@ from app.services.login_throttle import refund_success, reserve_login, throttled
 router = APIRouter(prefix="/auth", tags=["auth"])
 Db = Annotated[Session, Depends(get_db)]
 LOGIN_VERIFICATIONS = BoundedSemaphore(4)
+IDLE_WINDOW = timedelta(minutes=20)
 
 
 def check_origin(request: Request) -> None:
@@ -46,6 +49,8 @@ def login(credentials: LoginRequest, request: Request, response: Response, db: D
     settings = request.app.state.settings
     telemetry = request.app.state.auth_telemetry
     lifetime = timedelta(hours=settings.session_hours)
+    if settings.secure_cookie:
+        lifetime = min(lifetime, IDLE_WINDOW)
     if not LOGIN_VERIFICATIONS.acquire(blocking=False):
         telemetry.record("throttled")
         raise throttled(1)
@@ -72,6 +77,26 @@ def login(credentials: LoginRequest, request: Request, response: Response, db: D
         httponly=True, secure=settings.secure_cookie, samesite="lax",
     )
     return user
+
+
+@router.post('/activity', status_code=204, dependencies=[Depends(check_origin)])
+def record_activity(request: Request, db: Db) -> None:
+    token = request.cookies.get(COOKIE_NAME)
+    if session_user(db, token) is None:
+        raise HTTPException(401, 'Authentication required')
+    settings = request.app.state.settings
+    if not settings.secure_cookie:
+        return
+    db.rollback()
+    lock_account_writes(db)
+    session = db.scalar(select(LoginSession).where(LoginSession.token_hash == hash_session_token(token)))
+    now = utc_now()
+    if session is None or session.revoked_at is not None or session.expires_at <= now or session_user(db, token) is None:
+        raise HTTPException(401, 'Authentication required')
+    deadline = min(now + IDLE_WINDOW, session.created_at + timedelta(hours=settings.session_hours))
+    if deadline - session.expires_at >= timedelta(seconds=30):
+        session.expires_at = deadline
+        db.commit()
 
 
 @router.post("/logout", status_code=204, dependencies=[Depends(check_origin)])

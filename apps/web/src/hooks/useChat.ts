@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../services/auth'
 import { listConversations, openDirect, searchPeople } from '../services/chat'
 import type { Person } from '../services/chat'
@@ -13,7 +13,15 @@ export function useChat(query: string, onSessionExpired: () => void) {
   const [loadError, setLoadError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
-  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const refreshTimer = useRef<number>(undefined)
+  const refresh = useCallback(() => {
+    if (refreshTimer.current !== undefined) return
+    refreshTimer.current = window.setTimeout(() => {
+      refreshTimer.current = undefined
+      setRevision(value => value + 1)
+    }, 90)
+  }, [])
+  useEffect(() => () => { window.clearTimeout(refreshTimer.current); refreshTimer.current = undefined }, [])
   const socket = useChatSocket(refresh)
 
   const handleAuthError = useCallback((error: unknown) => {
@@ -68,7 +76,7 @@ export function useChat(query: string, onSessionExpired: () => void) {
 
   function rememberConversation(result: Conversation) {
     setConversations(items => [result, ...items.filter(item => item.id !== result.id)])
-    refresh()
+    setRevision(value => value + 1)
     return result.id
   }
 

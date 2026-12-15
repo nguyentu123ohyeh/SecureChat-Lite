@@ -93,7 +93,7 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
           </>}
           {mode.kind === 'edit' && <>
             <label htmlFor="group-avatar">Thay ảnh đại diện nhóm</label>
-            <input id="group-avatar" type="file" accept="image/png,image/jpeg,image/webp"
+            <input id="group-avatar" type="file" accept="image/*"
               onChange={event => setAvatar(event.target.files?.[0])} />
           </>}
           {mode.kind !== 'edit' && <>

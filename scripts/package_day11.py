@@ -54,6 +54,8 @@ def build(dist: Path, target: Path) -> str:
                 any(part.startswith('.') or part in ('node_modules', 'keys', 'data', '__pycache__') for part in path.parts)):
             raise ValueError('Unexpected file in package allowlist')
         data = file.read_bytes()
+        if name.startswith('deploy/linux/'):
+            data = data.replace(b'\r\n', b'\n')
         if data.startswith(b'SQLite format 3\0') or SECRET_MARKERS.search(data):
             raise ValueError('Unexpected sensitive marker in release input')
         if file.suffix == '.py':

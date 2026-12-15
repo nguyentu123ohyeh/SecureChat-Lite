@@ -84,7 +84,7 @@ export function ChatThread({
   const [receipts, setReceipts] = useState<Person[]>()
   const [receiptRevision, setReceiptRevision] = useState(0)
   const [receipt, setReceipt] = useState<{ id: string; count: number }>()
-  const [focus, setFocus] = useState<string>()
+  const [focus, setFocus] = useState<{ id: string }>()
   const [contextual, setContextual] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState(false)
@@ -112,12 +112,13 @@ export function ChatThread({
   useEffect(() => {
     const timers = peerTypingTimers.current
     const refreshing = new Map<string, AbortController>()
-    function refreshMessage(identifier: string) {
+    function refreshMessage(identifier: string, announceMention = false) {
       refreshing.get(identifier)?.abort()
       const controller = new AbortController()
       refreshing.set(identifier, controller)
       void getMessage(id, identifier, controller.signal, true).then(message => {
         if (controller.signal.aborted) return
+        if (announceMention && !muted && message.mentioned) setMentionAlert(message.id)
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages.map(item =>
           item.reply?.id === identifier ? { ...item, reply: message.recalled ? undefined
             : { ...item.reply, content: message.text.slice(0, 240) } } : item,
@@ -145,17 +146,7 @@ export function ChatThread({
         if (revisions.current.has(event.message.id)) { refreshMessage(event.message.id); return }
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [toMessage(event.message)]) }))
         if (event.message.has_reply || event.message.mention_labels?.length) {
-          refreshMessage(event.message.id)
-          if (!muted && event.message.mention_labels?.length && event.message.sender.id !== accountId) {
-            const controller = new AbortController()
-            const key = `mention:${event.message.id}`
-            refreshing.set(key, controller)
-            void getMessage(id, event.message.id, controller.signal).then(message => {
-              if (!controller.signal.aborted && message.mentioned) {
-                setMentionAlert(message.id)
-              }
-            }, error => { if (!controller.signal.aborted) handleAuthError(error) }).finally(() => refreshing.delete(key))
-          }
+          refreshMessage(event.message.id, event.message.sender.id !== accountId)
         }
       } else if (event.type === 'message.updated') {
         revisions.current.set(event.message.id, ++activity.current)
@@ -209,7 +200,12 @@ export function ChatThread({
 
   useEffect(() => {
     const controller = new AbortController()
-    void getPins(id, controller.signal).then(setPins, error => { if (!controller.signal.aborted) handleAuthError(error) })
+    void getPins(id, controller.signal).then(items => {
+      if (!controller.signal.aborted) setPins(items)
+    }, error => {
+      if (controller.signal.aborted || handleAuthError(error)) return
+      if (error instanceof ApiError && error.status === 404) setPins([])
+    })
     return () => controller.abort()
   }, [id, version, pinRevision, handleAuthError])
 
@@ -451,14 +447,13 @@ export function ChatThread({
       const message = await getMessage(id, identifier, controller.signal, true)
       if (controller.signal.aborted) return
       const node = document.getElementById(`message-${identifier}`)
-      if (node) node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      else {
+      if (!node) {
         const page = await getHistory(id, controller.signal, identifier)
         if (controller.signal.aborted) return
         setContextual(true)
         setHistory({ messages: mergeMessages(page.messages, [message]), before: page.before, loaded: true })
-        setFocus(identifier)
       }
+      setFocus({ id: identifier })
     } catch (error) {
       if (!controller.signal.aborted && !handleAuthError(error)) setSendError('Tin nhắn gốc không còn khả dụng.')
     }
@@ -477,6 +472,13 @@ export function ChatThread({
     } catch (error) {
       if (!handleAuthError(error)) setSendError('Không thể thay đổi tin nhắn ghim.')
     }
+  }
+
+  function resumeLatest() {
+    setFocus(undefined)
+    if (!contextual) return
+    setContextual(false)
+    setRevision(value => value + 1)
   }
 
   async function deleteSelected() {
@@ -498,17 +500,15 @@ export function ChatThread({
 
   return (
     <>
-      <MessageTimeline conversation={conversation} messages={history.messages} accountId={accountId}
-        focusedId={focus} canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
+      <MessageTimeline key={contextual ? 'context' : 'latest'} conversation={conversation} messages={history.messages} saved={saved}
+        accountId={accountId} focus={focus} pinnedMessages={pins} onLatest={contextual ? resumeLatest : undefined}
+        canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
         receipt={receipt?.id === lastOwn ? receipt : undefined}
         toolbar={(pins.length > 0 || mentionAlert || pinAlert || contextual || selected.size > 0) && <div className="thread-toolbar">
           {!!pins.length && <><button onClick={() => { void locate(pins[0].id) }}>Ghim · {pins[0].text || pins[0].attachments[0]?.original_filename}</button>
             <button onClick={() => setPinDialog(true)}>{pins.length} tin đã ghim</button></>}
           {mentionAlert && <button onClick={() => { void locate(mentionAlert); setMentionAlert(undefined) }}>@ Có tin nhắc đến bạn</button>}
           {pinAlert && <button onClick={() => { setPinAlert(false); setPinDialog(true) }}>Có tin mới được ghim</button>}
-          {contextual && <button onClick={() => { setFocus(undefined); setContextual(false); setRevision(value => value + 1) }}>
-            Về lịch sử mới nhất
-          </button>}
           {!!selected.size && <><button disabled={bulk} onClick={() => { void deleteSelected() }}>Xóa ở phía tôi ({selected.size})</button>
             <button disabled={bulk} onClick={() => setForwarding(history.messages.filter(item => selected.has(item.id)))}>Chuyển tiếp</button>
             <button onClick={() => setSelected(new Set())}>Bỏ chọn</button></>}
@@ -516,7 +516,10 @@ export function ChatThread({
         unreadId={readAtOpen.current === null ? undefined : history.messages.find(message =>
           !message.recalled && !message.system && message.sender.id !== accountId && (!readAtOpen.current
             || Date.parse(message.sentAt) > Date.parse(readAtOpen.current)))?.id}
-        onAction={(kind, message) => { void action(kind, message) }} onLocate={message => { void locate(message) }}
+        onAction={(kind, message) => {
+          if (kind === 'pin' && pins.some(item => item.id === message.id)) void changePin(message.id, false)
+          else void action(kind, message)
+        }} onLocate={message => { void locate(message) }}
         loading={!history.loaded && !historyError} error={historyError}
         onRetry={() => { setHistoryError(''); setRevision(value => value + 1) }}
         onOlder={history.before ? loadOlder : undefined} loadingOlder={loadingOlder} onRead={contextual ? undefined : read}
@@ -551,7 +554,7 @@ export function ChatThread({
         library={library} accountId={accountId} participants={group?.members.map(item => item.user) ?? (conversation.peerId
           ? [viewer, { id: conversation.peerId, display_name: conversation.name, username: conversation.username ?? '' }] : [viewer])}
         administrators={group?.members.filter(item => item.role !== 'member').map(item => item.user.display_name)}
-        description={group?.description ?? conversation.name} pins={pins} onAuthError={handleAuthError}
+        description={group?.description ?? conversation.name} pins={pins} revision={pinRevision} onAuthError={handleAuthError}
         onLocate={identifier => { void locate(identifier) }} />}
       {pinTarget && <GroupDialog title="Ghim tin nhắn" pending={false} onClose={() => setPinTarget(undefined)}>
         <div className="message-actions">

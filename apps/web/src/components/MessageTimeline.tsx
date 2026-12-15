@@ -1,4 +1,4 @@
-import { ArrowDown, Ellipsis, MessagesSquare } from 'lucide-react'
+import { ArrowDown, Ellipsis, MessagesSquare, Pin } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import type { ChatMessage, Conversation } from '../types/chat'
@@ -22,7 +22,10 @@ interface Props {
   onAction?: (action: 'copy' | 'reply' | 'forward' | 'edit' | 'hide' | 'recall' | 'pin' | 'readers' | 'select', message: ChatMessage) => void
   onLocate?: (id: string) => void
   unreadId?: string
-  focusedId?: string
+  focus?: { id: string }
+  pinnedMessages?: readonly ChatMessage[]
+  onLatest?: () => void
+  saved?: boolean
   toolbar?: ReactNode
   canPin?: boolean
   selected?: ReadonlySet<string>
@@ -36,12 +39,13 @@ const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long' })
 export function MessageTimeline({
   conversation, accountId, messages = conversation?.messages ?? empty,
   loading, error, onRetry, onOlder, loadingOlder, onRead, onRemoveAttachment, onAction, onLocate, unreadId,
-  focusedId, toolbar, canPin, selected, onFiles, receipt,
+  focus, pinnedMessages, onLatest, saved, toolbar, canPin, selected, onFiles, receipt,
 }: Props) {
   const body = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const pinned = useRef(true)
   const previousLast = useRef<string>(null)
+  const previousScroll = useRef(0)
   const anchor = useRef<{ item: Element; top: number; first: string }>(null)
   const last = messages.at(-1)
   const lastAvailable = messages.filter(message => !message.recalled && !message.system).at(-1)?.id
@@ -50,6 +54,7 @@ export function MessageTimeline({
   const [recalling, setRecalling] = useState(false)
   const hold = useRef<{ id: number; x: number; y: number }>(null)
   const menu = messages.find(message => message.id === menuId)
+  const pinIds = new Set(pinnedMessages?.map(message => message.id))
 
   function cancelHold() {
     window.clearTimeout(hold.current?.id)
@@ -59,6 +64,9 @@ export function MessageTimeline({
   useEffect(() => () => window.clearTimeout(hold.current?.id), [])
 
   function openMenu(id: string) {
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea')) {
+      document.activeElement.blur()
+    }
     setRecalling(false)
     setMenuId(id)
   }
@@ -100,8 +108,12 @@ export function MessageTimeline({
   }, [checkRead])
 
   useLayoutEffect(() => {
-    if (focusedId) document.getElementById(`message-${focusedId}`)?.scrollIntoView({ block: 'center' })
-  }, [focusedId])
+    if (!focus) return
+    const row = document.getElementById(`message-${focus.id}`)
+    if (!row) return
+    row.scrollIntoView({ block: 'center' })
+    row.animate([{ outlineColor: 'var(--accent)' }, { outlineColor: 'transparent' }], { duration: 2500 })
+  }, [focus])
 
   function older() {
     const panel = body.current
@@ -111,6 +123,13 @@ export function MessageTimeline({
       if (item) anchor.current = { item, top: item.getBoundingClientRect().top - top, first: messages[0].id }
     }
     onOlder?.()
+  }
+
+  function scroll() {
+    const top = body.current?.scrollTop ?? 0
+    if (top < 96 && top < previousScroll.current && !loadingOlder && !anchor.current && onOlder) older()
+    previousScroll.current = top
+    checkRead()
   }
 
   function dragOver(event: DragEvent) {
@@ -134,7 +153,8 @@ export function MessageTimeline({
           ) : (
             <>
               <h3>{conversation ? 'Chưa có tin nhắn' : 'Chưa chọn hội thoại'}</h3>
-              <p>{conversation ? 'Nhập tin nhắn để bắt đầu trò chuyện.' : 'Chọn một hội thoại để xem tin nhắn.'}</p>
+              <p>{saved ? 'Gửi ghi chú, ảnh hoặc tệp vào đây để tìm lại trên các thiết bị của bạn.'
+                : conversation ? 'Nhập tin nhắn để bắt đầu trò chuyện.' : 'Chọn một hội thoại để xem tin nhắn.'}</p>
             </>
           )}
         </div>
@@ -146,7 +166,7 @@ export function MessageTimeline({
     <div className="timeline-frame" onDragOver={dragOver} onDrop={drop}>
     {toolbar}
     <div ref={body} className="chat-body chat-history" role="region" aria-label="Dòng tin nhắn" tabIndex={0}
-      onScroll={checkRead}>
+      onScroll={scroll}>
       {(onOlder || error) && <div className="history-toolbar">
         {error && <p role="alert">{error}</p>}
         {onOlder ? (
@@ -181,6 +201,9 @@ export function MessageTimeline({
                 <div className="message-meta">
                   <strong>{own ? 'Bạn' : message.sender.name}</strong>
                   <MessageTime sentAt={message.sentAt} />
+                  {pinIds.has(message.id) && <span className="message-pin" title="Tin nhắn đã ghim" aria-label="Tin nhắn đã ghim">
+                    <Pin size={13} aria-hidden="true" />
+                  </span>}
                   {message.editedAt && <span className="muted">Đã chỉnh sửa</span>}
                   {onAction && !message.recalled && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
                     onClick={() => openMenu(message.id)}><Ellipsis size={16} aria-hidden="true" /></button>}
@@ -221,7 +244,9 @@ export function MessageTimeline({
             <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
             <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
             <button type="button" className="secondary-button" onClick={() => act('select')}>Chọn tin nhắn</button>
-            {canPin && <button type="button" className="secondary-button" onClick={() => act('pin')}>Ghim tin nhắn</button>}
+            {canPin && <button type="button" className="secondary-button" onClick={() => act('pin')}>
+              {pinIds.has(menu.id) ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
+            </button>}
             {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('readers')}>Đã đọc</button>}
             {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
             <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
@@ -230,8 +255,10 @@ export function MessageTimeline({
         </div>}
       </GroupDialog>}
     </div>
-    {!atEnd && <button className="secondary-button jump-latest" onClick={() =>
-      body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' })}>
+    {(!atEnd || onLatest) && <button className="secondary-button jump-latest" onClick={() => {
+      if (onLatest) onLatest()
+      else body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' })
+    }}>
       <ArrowDown size={17} aria-hidden="true" /> Tin mới nhất
     </button>}
     </div>

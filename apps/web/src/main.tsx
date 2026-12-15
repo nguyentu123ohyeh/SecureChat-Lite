@@ -6,7 +6,7 @@ import { useTheme } from './hooks/useTheme'
 import { ChatLayout } from './layouts/ChatLayout'
 import { AdminPage } from './pages/AdminPage'
 import { LoginPage } from './pages/LoginPage'
-import { getAccount } from './services/auth'
+import { ApiError, getAccount, request } from './services/auth'
 import type { Account } from './types/chat'
 import './styles/app.css'
 
@@ -17,6 +17,38 @@ function App() {
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [route, setRoute] = useState(() => window.location.hash)
+  const authenticated = session.status === 'ready' && Boolean(session.account)
+  const onLogout = useCallback(() => { syncBadge(0); setSession({ status: 'ready', account: null }) }, [])
+
+  useEffect(() => {
+    if (!authenticated) return
+    let lastActivity = 0
+    const controller = new AbortController()
+    function record(event: Event) {
+      if (!event.isTrusted || document.visibilityState !== 'visible' || Date.now() - lastActivity < 60000) return
+      lastActivity = Date.now()
+      void request('auth/activity', { method: 'POST', signal: controller.signal }).catch(error => {
+        if (!controller.signal.aborted && error instanceof ApiError && error.status === 401) onLogout()
+      })
+    }
+    function revalidate() {
+      if (document.visibilityState !== 'visible') return
+      void getAccount().then(account => { if (!controller.signal.aborted && !account) onLogout() }, () => {})
+    }
+    document.addEventListener('pointerdown', record)
+    document.addEventListener('keydown', record)
+    document.addEventListener('visibilitychange', revalidate)
+    window.addEventListener('pageshow', revalidate)
+    const interval = window.setInterval(revalidate, 60000)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+      document.removeEventListener('pointerdown', record)
+      document.removeEventListener('keydown', record)
+      document.removeEventListener('visibilitychange', revalidate)
+      window.removeEventListener('pageshow', revalidate)
+    }
+  }, [authenticated, onLogout])
 
   useEffect(() => {
     const updateRoute = () => setRoute(window.location.hash)
@@ -68,7 +100,7 @@ function App() {
 
   return session.account
     ? <ChatLayout {...theme} account={session.account}
-        onLogout={() => { syncBadge(0); setSession({ status: 'ready', account: null }) }} />
+        onLogout={onLogout} />
     : <LoginPage {...theme} onLogin={account => setSession({ status: 'ready', account })} />
 }
 

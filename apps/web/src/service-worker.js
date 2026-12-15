@@ -63,7 +63,7 @@ self.addEventListener('push', event => {
   const bodies = new Map([['mention', 'Bạn được nhắc đến trong một hội thoại.'], ['invite', 'Bạn được thêm vào một nhóm.'],
     ['pin', 'Có một tin nhắn mới được ghim.']])
   event.waitUntil(Promise.all([
-    notificationSound().then(sound => self.registration.showNotification('SecureChat Lite', {
+    notificationSound().catch(() => false).then(sound => self.registration.showNotification('SecureChat Lite', {
       body: bodies.get(data.kind) ?? 'Bạn có tin nhắn mới.',
       icon: '/icons/icon-192.png',
       tag: data.kind === 'mention' ? 'securechat-mention' : 'securechat-message',

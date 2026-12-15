@@ -116,7 +116,20 @@ def ordinary_message(db: Session, message: Message) -> Message:
     return message
 
 
-def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None) -> MessageResponse:
+def message_metadata(db: Session, ids, viewer_id: UUID | None):
+    systems = set(db.scalars(select(GroupActivity.message_id).where(GroupActivity.message_id.in_(ids))))
+    mentions = {}
+    for item in db.scalars(select(Mention).where(Mention.message_id.in_(ids))):
+        labels, recipients = mentions.setdefault(item.message_id, (set(), set()))
+        labels.add(item.label)
+        if item.user_id == viewer_id:
+            recipients.add(viewer_id)
+    return {identifier: (identifier in systems, sorted(mentions.get(identifier, ((), ()))[0]),
+                         bool(mentions.get(identifier, ((), ()))[1])) for identifier in ids}
+
+
+def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None,
+                     *, metadata=None, member=None) -> MessageResponse:
     if message.deleted_at is not None:
         return MessageResponse(
             id=message.id, conversation_id=message.conversation_id, sender=Person.model_validate(sender),
@@ -124,7 +137,7 @@ def message_response(db: Session, message: Message, sender: User, viewer_id: UUI
         )
     reply = None
     if message.reply_to_id:
-        member = membership(db, message.conversation_id, viewer_id or sender.id)
+        member = member or membership(db, message.conversation_id, viewer_id or sender.id)
         original = visible_message(db, member, message.reply_to_id) if member else None
         if original:
             content = open_message(db.info['data_keys'], original.id, original.conversation_id, original.content)
@@ -132,15 +145,14 @@ def message_response(db: Session, message: Message, sender: User, viewer_id: UUI
                 id=original.id, sender=Person.model_validate(db.get(User, original.sender_id)),
                 content=content[:240],
             )
+    system, labels, mentioned = (metadata if metadata is not None else message_metadata(db, [message.id], viewer_id)[message.id])
     return MessageResponse(
         id=message.id, conversation_id=message.conversation_id, sender=Person.model_validate(sender),
         content=open_message(db.info['data_keys'], message.id, message.conversation_id, message.content),
         created_at=message.created_at, edited_at=message.edited_at,
         attachments=[AttachmentResponse.model_validate(file) for file in message.attachments],
         reply=reply, has_reply=message.reply_to_id is not None, forwarded=message.forwarded_at is not None,
-        system=db.get(GroupActivity, message.id) is not None,
-        mention_labels=list(db.scalars(select(Mention.label).where(Mention.message_id == message.id).distinct())),
-        mentioned=viewer_id is not None and db.get(Mention, (message.id, viewer_id)) is not None,
+        system=system, mention_labels=labels, mentioned=mentioned,
     )
 
 
@@ -192,8 +204,10 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     if only is not None:
         query = query.where(Conversation.id == only)
     results: list[ConversationResponse] = []
-    for conversation, membership_id, partner, group, last, author, unread_count, size, last_read in db.execute(query):
-        last_message = message_response(db, last, author, actor.id) if last else None
+    rows = db.execute(query).all()
+    info = message_metadata(db, [row[4].id for row in rows if row[4]], actor.id)
+    for conversation, membership_id, partner, group, last, author, unread_count, size, last_read in rows:
+        last_message = message_response(db, last, author, actor.id, metadata=info[last.id]) if last else None
         if group:
             mention_id = db.scalar(select(Message.id).join(Mention, Mention.message_id == Message.id).where(
                 Mention.user_id == actor.id, Message.conversation_id == conversation.id, Message.deleted_at.is_(None),
@@ -267,8 +281,10 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
 def history(db: Session, member: ConversationMember, before: UUID | None, limit: int,
             *, include_recalled: bool = False, include_events: bool = False) -> MessagePage:
     rows = history_rows(db, member, before, limit, include_recalled=include_recalled, include_events=include_events)
+    info = message_metadata(db, [row[0].id for row in rows[:limit]], member.user_id)
     return MessagePage(
-        items=[message_response(db, message, user, member.user_id) for message, user in reversed(rows[:limit])],
+        items=[message_response(db, message, user, member.user_id, metadata=info[message.id], member=member)
+               for message, user in reversed(rows[:limit])],
         next_before=rows[limit - 1][0].id if len(rows) > limit else None,
     )
 
@@ -309,9 +325,11 @@ def search_messages(db: Session, viewer: UUID, fields, member=None) -> MessagePa
                                     (Message.created_at == anchor.created_at) & (Message.id < anchor.id)))
         rows = db.execute(search_filters(query, fields).order_by(Message.created_at.desc(), Message.id.desc())
                           .limit(limit + 1)).all()
+    matched = [(message, user) for message, user in rows[:limit] if messaging.matches(db, message, viewer, fields)]
+    info = message_metadata(db, [message.id for message, _ in matched], viewer)
     return MessagePage(
-        items=[message_response(db, message, user, viewer) for message, user in rows[:limit]
-               if messaging.matches(db, message, viewer, fields)],
+        items=[message_response(db, message, user, viewer, metadata=info[message.id], member=member)
+               for message, user in matched],
         next_before=rows[limit - 1][0].id if len(rows) > limit else None,
     )
 
@@ -345,6 +363,7 @@ def write_message(
     now = utc_now()
     recent = db.scalar(select(func.count()).select_from(Message).where(
         Message.sender_id == actor_id, Message.created_at > now - SEND_WINDOW,
+        ~select(GroupActivity.message_id).where(GroupActivity.message_id == Message.id).exists(),
     ))
     if recent >= SEND_LIMIT:
         raise HTTPException(status_code=429, detail="Too many messages", headers={"Retry-After": "10"})

@@ -38,6 +38,7 @@ export function ChatComposer({
   const [caret, setCaret] = useState(0)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
+  const choosingMention = useRef(false)
   const mention = !dismissed && mentionOptions && draft.slice(0, caret).match(/(?:^|\s)@([^\s@]{0,64})$/u)
   function fold(text: string) { return text.toLowerCase().replaceAll('đ', 'd').normalize('NFKD').replace(/\p{M}/gu, '') }
   const choices = mention ? mentionOptions?.filter(item => fold(item.username).includes(fold(mention[1]))
@@ -51,6 +52,7 @@ export function ChatComposer({
     const text = draft.slice(0, start) + `@${username} ` + draft.slice(end)
     if (text.length > 4000) return
     onChange?.(text)
+    choosingMention.current = false
     setDismissed(true)
     requestAnimationFrame(() => {
       input.current?.focus()
@@ -93,7 +95,10 @@ export function ChatComposer({
       <form className="composer" onSubmit={submit} aria-busy={sending}>
         {!!choices.length && <ul className="mention-options" id={listId} role="listbox" aria-label="Thành viên có thể nhắc đến">
           {choices.map((person, index) => <li key={person.username} id={`${listId}-${index}`} role="option"
-            aria-selected={index === selected} onPointerDown={event => event.preventDefault()}
+            aria-selected={index === selected} onPointerDown={event => {
+              choosingMention.current = true
+              if (event.pointerType === 'mouse') event.preventDefault()
+            }} onPointerCancel={() => { choosingMention.current = false }}
             onClick={() => useMention(person.username)}>
             <strong>{person.display_name}</strong> <span>@{person.username}</span>
           </li>)}
@@ -121,7 +126,7 @@ export function ChatComposer({
           maxLength={4000} value={draft} onChange={event => {
             setCaret(event.target.selectionStart ?? 0); setDismissed(false); setActive(0); onChange?.(event.target.value)
           }} onSelect={event => setCaret(event.currentTarget.selectionStart ?? 0)}
-          onBlur={() => { setDismissed(true); onBlur?.() }}
+          onBlur={() => { if (!choosingMention.current) setDismissed(true); onBlur?.() }}
           onKeyDown={event => {
             if (!choices.length || event.nativeEvent.isComposing) return
             if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); useMention(choices[selected].username) }

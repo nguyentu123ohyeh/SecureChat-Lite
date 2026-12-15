@@ -54,7 +54,7 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
     raise RuntimeError('Test server health check timed out')
 
 
-def run(browser: str, dist: Path, day14: bool = False, day15: bool = False) -> int:
+def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day16: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -119,6 +119,16 @@ with Session(build_engine(Settings())) as db:
             fixture['day15'] = day15
             if day15:
                 fixture['screenshots'] = str(ROOT / '.verification' / 'day15' / 'screenshots')
+            if day16:
+                from PIL import Image
+
+                pdf = directory / 'sample.pdf'
+                avatar = directory / 'sample.png'
+                image = Image.new('RGB', (75, 100), '#176070')
+                image.save(pdf, 'PDF')
+                image.save(avatar, 'PNG')
+                fixture.update(day16=True, pdf=str(pdf), avatar=str(avatar),
+                               screenshots=str(ROOT / '.verification' / 'day16' / 'screenshots'))
             return subprocess.run(['node', 'tests/day13-e2e.mjs'], cwd=WEB, input=json.dumps(fixture).encode(), timeout=180).returncode
     finally:
         for worker in workers:
@@ -140,5 +150,6 @@ if __name__ == '__main__':
     parser.add_argument('--dist', type=Path, default=WEB / 'dist')
     parser.add_argument('--day14', action='store_true')
     parser.add_argument('--day15', action='store_true')
+    parser.add_argument('--day16', action='store_true')
     options = parser.parse_args()
-    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14, options.day15))
+    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14, options.day15 or options.day16, options.day16))
