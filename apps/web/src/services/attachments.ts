@@ -11,9 +11,13 @@ export interface AttachmentLimits {
   extensions: string[]
 }
 
+let limits: AttachmentLimits | undefined
+
 export async function getAttachmentLimits(signal: AbortSignal) {
+  if (limits) return limits
   const response = await request('attachments/limits', { signal })
-  return await response.json() as AttachmentLimits
+  limits = await response.json() as AttachmentLimits
+  return limits
 }
 
 async function digest(file: Blob) {

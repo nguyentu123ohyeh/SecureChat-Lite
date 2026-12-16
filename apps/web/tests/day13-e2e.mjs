@@ -37,7 +37,7 @@ async function menu(page, text, action, rightClick = false) {
   if (rightClick) await entry.locator('.message').click({ button: 'right' })
   else {
     const message = entry.locator('.message')
-    await message.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 30, clientY: 40 })
+    await message.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, clientX: 30, clientY: 40 })
     await page.getByRole('dialog').waitFor({ timeout })
     await message.dispatchEvent('pointerup', { pointerType: 'touch' })
   }
@@ -301,6 +301,7 @@ try {
     await editor(b).fill('@fixture-a')
     await b.getByRole('option', { name: /fixture-alice/ }).tap()
     assert.match(await editor(b).inputValue(), /@fixture-alice /)
+    if (fixture.day17) assert.ok(await editor(b).evaluate(input => document.activeElement === input))
     await editor(b).focus()
     await b.evaluate(() => {
       Object.defineProperty(visualViewport, 'height', { configurable: true, value: 480 })
@@ -325,6 +326,13 @@ try {
     await button(a, 'Lưu thay đổi').click()
     await b.locator('.chat-header > .avatar img').waitFor({ timeout })
     await b.waitForFunction(() => document.querySelector('.chat-header > .avatar img')?.naturalWidth > 0)
+    if (fixture.day17) {
+      stage = 'Day 17 group activity alert'
+      const activity = timeline(b).locator('.system-activity').filter({ hasText: 'đã đổi ảnh đại diện nhóm' })
+      await activity.waitFor({ timeout })
+      await button(b, 'Hoạt động nhóm mới').click()
+      assert.equal(await activity.count(), 1)
+    }
     await timeline(b).locator('.system-activity').filter({ hasText: 'đã đổi ảnh đại diện' }).waitFor({ timeout })
     await a.locator('input[type=file]').setInputFiles(fixture.pdf)
     await send(a, 'PDF tổng hợp kiểm thử')
@@ -348,6 +356,31 @@ try {
     console.log('PASS Day 16 three pins, synchronized unpin, touch mention/menu, simulated keyboard viewport, avatar, library tabs and PDF.')
   }
   console.log('PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).')
+  if (fixture.day17) {
+    stage = 'Day 17 multiline composer'
+    await editor(b).fill('Dòng thứ nhất')
+    await editor(b).press('Shift+Enter')
+    await editor(b).pressSequentially('Dòng thứ hai')
+    assert.equal(await editor(b).inputValue(), 'Dòng thứ nhất\nDòng thứ hai')
+
+    stage = 'Day 17 mention composition guard'
+    await editor(b).fill('@fixture-a')
+    await editor(b).dispatchEvent('compositionstart')
+    await editor(b).dispatchEvent('keydown', { key: 'Enter', cancelable: true })
+    assert.equal(await editor(b).inputValue(), '@fixture-a')
+    await editor(b).dispatchEvent('compositionend')
+    await editor(b).press('Enter')
+    assert.match(await editor(b).inputValue(), /@fixture-alice /)
+
+    stage = 'Day 17 draft survives switching conversations'
+    await editor(b).fill('Bản nháp Day 17')
+    await button(b, 'Quay lại hội thoại').click()
+    await openConversation(b, fixture.accounts[0].label)
+    await button(b, 'Quay lại hội thoại').click()
+    await openConversation(b, fixture.group)
+    assert.equal(await editor(b).inputValue(), 'Bản nháp Day 17')
+    console.log('PASS Day 17 multiline input, composition guard and private draft across conversation switches.')
+  }
   if (fixture.profiles) {
     stage = 'browser restart without restore'
     await verifyRestart(false)

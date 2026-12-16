@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { fileSize, supportedExtensions } from '../services/attachments'
@@ -33,12 +33,13 @@ export function ChatComposer({
   onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend, mentionOptions,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const listId = useId()
   const [caret, setCaret] = useState(0)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
-  const choosingMention = useRef(false)
+  const composing = useRef(false)
+  const touch = useRef<{ id: number; x: number; y: number }>(null)
   const mention = !dismissed && mentionOptions && draft.slice(0, caret).match(/(?:^|\s)@([^\s@]{0,64})$/u)
   function fold(text: string) { return text.toLowerCase().replaceAll('đ', 'd').normalize('NFKD').replace(/\p{M}/gu, '') }
   const choices = mention ? mentionOptions?.filter(item => fold(item.username).includes(fold(mention[1]))
@@ -52,13 +53,19 @@ export function ChatComposer({
     const text = draft.slice(0, start) + `@${username} ` + draft.slice(end)
     if (text.length > 4000) return
     onChange?.(text)
-    choosingMention.current = false
     setDismissed(true)
+    input.current?.focus({ preventScroll: true })
     requestAnimationFrame(() => {
       input.current?.focus()
       input.current?.setSelectionRange(start + username.length + 2, start + username.length + 2)
     })
   }
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    field.style.height = '0px'
+    field.style.height = `${Math.min(112, Math.max(38, field.scrollHeight))}px`
+  }, [draft])
   const canSend = Boolean(draft.trim() || files.length || canSendEmpty)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -96,10 +103,17 @@ export function ChatComposer({
         {!!choices.length && <ul className="mention-options" id={listId} role="listbox" aria-label="Thành viên có thể nhắc đến">
           {choices.map((person, index) => <li key={person.username} id={`${listId}-${index}`} role="option"
             aria-selected={index === selected} onPointerDown={event => {
-              choosingMention.current = true
-              if (event.pointerType === 'mouse') event.preventDefault()
-            }} onPointerCancel={() => { choosingMention.current = false }}
-            onClick={() => useMention(person.username)}>
+              event.preventDefault()
+              if (event.pointerType !== 'mouse') touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+            }} onPointerCancel={() => { touch.current = null }}
+            onPointerUp={event => {
+              const start = touch.current
+              touch.current = null
+              if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12) {
+                useMention(person.username)
+              }
+            }}
+            onClick={event => { if (!(event.nativeEvent as PointerEvent).pointerType || (event.nativeEvent as PointerEvent).pointerType === 'mouse') useMention(person.username) }}>
             <strong>{person.display_name}</strong> <span>@{person.username}</span>
           </li>)}
         </ul>}
@@ -120,16 +134,30 @@ export function ChatComposer({
           if (next.length <= 4000) onChange?.(next)
           requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + emoji.length, start + emoji.length) })
         }} />
-        <input ref={input} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending}
+        <textarea ref={input} rows={1} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending}
           aria-autocomplete={mentionOptions ? 'list' : undefined} aria-controls={choices.length ? listId : undefined}
           aria-activedescendant={choices.length ? `${listId}-${selected}` : undefined}
           maxLength={4000} value={draft} onChange={event => {
             setCaret(event.target.selectionStart ?? 0); setDismissed(false); setActive(0); onChange?.(event.target.value)
           }} onSelect={event => setCaret(event.currentTarget.selectionStart ?? 0)}
-          onBlur={() => { if (!choosingMention.current) setDismissed(true); onBlur?.() }}
+          onBlur={() => { setDismissed(true); onBlur?.() }}
+          onCompositionStart={() => { composing.current = true }}
+          onCompositionEnd={event => {
+            composing.current = false
+            setCaret(event.currentTarget.selectionStart)
+          }}
           onKeyDown={event => {
-            if (!choices.length || event.nativeEvent.isComposing) return
-            if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); useMention(choices[selected].username) }
+            if (event.key === 'Enter' && event.shiftKey) return
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || composing.current) return
+            if (choices.length && (event.key === 'Enter' || event.key === 'Tab')) {
+              event.preventDefault(); useMention(choices[selected].username); return
+            }
+            if (event.key === 'Enter' && !matchMedia('(pointer: coarse)').matches) {
+              event.preventDefault()
+              event.currentTarget.form?.requestSubmit()
+              return
+            }
+            if (!choices.length) return
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               setActive((selected + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)

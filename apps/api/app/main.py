@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from contextlib import ExitStack, asynccontextmanager
 from pathlib import Path
@@ -169,6 +170,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except SQLAlchemyError:
             return JSONResponse(status_code=503, content={'status': 'unavailable'})
         return {"status": "ok"}
+
+    @app.get("/api/release", tags=["health"])
+    def release():
+        path = Path(__file__).resolve().parents[3] / 'RELEASE.json'
+        try:
+            revision = json.loads(path.read_text(encoding='utf-8'))['revision']
+        except FileNotFoundError:
+            revision = 'development'
+        return JSONResponse({'revision': revision, 'schema': SCHEMA_REVISION}, headers={'Cache-Control': 'no-store'})
 
     app.include_router(auth_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")

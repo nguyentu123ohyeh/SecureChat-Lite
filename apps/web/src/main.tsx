@@ -7,6 +7,7 @@ import { ChatLayout } from './layouts/ChatLayout'
 import { AdminPage } from './pages/AdminPage'
 import { LoginPage } from './pages/LoginPage'
 import { ApiError, getAccount, request } from './services/auth'
+import { clearDrafts } from './services/drafts'
 import type { Account } from './types/chat'
 import './styles/app.css'
 
@@ -18,7 +19,7 @@ function App() {
   const [attempt, setAttempt] = useState(0)
   const [route, setRoute] = useState(() => window.location.hash)
   const authenticated = session.status === 'ready' && Boolean(session.account)
-  const onLogout = useCallback(() => { syncBadge(0); setSession({ status: 'ready', account: null }) }, [])
+  const onLogout = useCallback(() => { clearDrafts(); syncBadge(0); setSession({ status: 'ready', account: null }) }, [])
 
   useEffect(() => {
     if (!authenticated) return

@@ -5,6 +5,7 @@ import type { AttachmentLimits } from '../services/attachments'
 import { editMessage, getHistory, getMessage, getPins, getReaders, markRead, removeMessage, sendMessage, toMessage, updatePin } from '../services/chat'
 import type { ChatEvent, Person } from '../services/chat'
 import { getGroup } from '../services/groups'
+import { getDraft, rememberDraft, trackComposer } from '../services/drafts'
 import type { GroupDetails } from '../services/groups'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { ChatComposer } from './ChatComposer'
@@ -55,6 +56,7 @@ export function ChatThread({
   searching, onCloseSearch, library, onCloseLibrary, saved, requestedMessage, onLocated, viewer, muted,
 }: Props) {
   const id = conversation.id
+  const draftKey = `${accountId}:${conversation.membershipId ?? id}`
   const readAtOpen = useRef(conversation.unreadCount ? conversation.lastReadAt ?? '' : null)
   const [history, setHistory] = useState<{
     messages: ChatMessage[]; before: string | null; loaded: boolean
@@ -64,7 +66,7 @@ export function ChatThread({
   const [historyError, setHistoryError] = useState('')
   const [revision, setRevision] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(() => getDraft(draftKey))
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const [retrySend, setRetrySend] = useState(false)
@@ -90,6 +92,7 @@ export function ChatThread({
   const [bulk, setBulk] = useState(false)
   const [mentionAlert, setMentionAlert] = useState<string>()
   const [pinAlert, setPinAlert] = useState(false)
+  const [groupActivity, setGroupActivity] = useState<string>()
   const canPin = conversation.kind === 'direct' || saved || (group && group.my_role !== 'member')
   const savedDraft = useRef('')
   const [typists, setTypists] = useState<Record<string, string | undefined>>({})
@@ -164,9 +167,12 @@ export function ChatThread({
         refreshing.set('history', controller)
         const started = activity.current
         void getHistory(id, controller.signal).then(page => {
-          if (!controller.signal.aborted) setHistory(current => ({
-            ...current, messages: mergeMessages(historyAt(page.messages, started), current.messages),
-          }))
+          if (controller.signal.aborted) return
+          const latest = page.messages.filter(message => message.system).at(-1)
+          if (latest && latest.sender.id !== accountId && !document.getElementById(`message-${latest.id}`)) {
+            setGroupActivity(latest.id)
+          }
+          setHistory(current => ({ ...current, messages: mergeMessages(historyAt(page.messages, started), current.messages) }))
         }, error => { if (!controller.signal.aborted) handleAuthError(error) })
       } else if (event.type === 'pin.notification') {
         setPinAlert(true)
@@ -286,8 +292,14 @@ export function ChatThread({
 
   useEffect(() => stopTyping, [stopTyping])
 
+  useEffect(() => {
+    trackComposer(draftKey, Boolean(files.length || editing || sending || reply))
+    return () => trackComposer(draftKey, false)
+  }, [draftKey, files.length, editing, sending, reply])
+
   function changeDraft(value: string) {
     setDraft(value)
+    if (!editing) rememberDraft(draftKey, value)
     setNotice('')
     if (retrySend) { setRetrySend(false); setSendError('') }
     if (!value.trim()) {
@@ -354,6 +366,7 @@ export function ChatThread({
       setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [message]) }))
       setDraft(editing ? savedDraft.current : '')
       if (!editing) {
+        if (getDraft(draftKey) === draft) rememberDraft(draftKey, '')
         setFiles([])
         setReply(undefined)
         setNotice(files.length ? 'Đã gửi tệp.' : 'Đã gửi tin nhắn.')
@@ -504,11 +517,14 @@ export function ChatThread({
         accountId={accountId} focus={focus} pinnedMessages={pins} onLatest={contextual ? resumeLatest : undefined}
         canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
         receipt={receipt?.id === lastOwn ? receipt : undefined}
-        toolbar={(pins.length > 0 || mentionAlert || pinAlert || contextual || selected.size > 0) && <div className="thread-toolbar">
+        toolbar={(pins.length > 0 || mentionAlert || pinAlert || groupActivity || contextual || selected.size > 0) && <div className="thread-toolbar">
           {!!pins.length && <><button onClick={() => { void locate(pins[0].id) }}>Ghim · {pins[0].text || pins[0].attachments[0]?.original_filename}</button>
             <button onClick={() => setPinDialog(true)}>{pins.length} tin đã ghim</button></>}
           {mentionAlert && <button onClick={() => { void locate(mentionAlert); setMentionAlert(undefined) }}>@ Có tin nhắc đến bạn</button>}
           {pinAlert && <button onClick={() => { setPinAlert(false); setPinDialog(true) }}>Có tin mới được ghim</button>}
+          {groupActivity && <button onClick={() => { void locate(groupActivity); setGroupActivity(undefined) }}>
+            Hoạt động nhóm mới
+          </button>}
           {!!selected.size && <><button disabled={bulk} onClick={() => { void deleteSelected() }}>Xóa ở phía tôi ({selected.size})</button>
             <button disabled={bulk} onClick={() => setForwarding(history.messages.filter(item => selected.has(item.id)))}>Chuyển tiếp</button>
             <button onClick={() => setSelected(new Set())}>Bỏ chọn</button></>}

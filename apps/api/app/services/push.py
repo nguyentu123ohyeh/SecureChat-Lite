@@ -203,13 +203,21 @@ class WebPush:
                         headers={'Urgency': 'normal'}, requests_session=transport,
                     )
             except WebPushException as error:
-                if error.response is not None and error.response.status_code in (404, 410):
+                status = error.response.status_code if error.response is not None else 0
+                if status in (404, 410):
                     with self.factory() as db:
                         db.execute(delete(PushSubscription).where(
                             PushSubscription.id == identifier, PushSubscription.ciphertext == ciphertext,
                         ))
                         db.commit()
+                    logger.info('Web Push subscription discarded (HTTP %d)', status)
                 else:
-                    logger.warning('Web Push provider rejected delivery')
+                    logger.warning('Web Push provider rejected delivery (HTTP %d)', status)
+            except requests.exceptions.SSLError:
+                logger.warning('Web Push TLS failure')
+            except requests.exceptions.Timeout:
+                logger.warning('Web Push delivery timed out')
+            except requests.exceptions.ConnectionError:
+                logger.warning('Web Push provider connection failed')
             except (requests.RequestException, ValueError):
                 logger.warning('Web Push delivery unavailable')

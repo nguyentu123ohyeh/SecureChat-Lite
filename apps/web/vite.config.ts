@@ -38,6 +38,8 @@ const pwa: Plugin = {
       .digest('hex').slice(0, 16)
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker.replace('__BUILD__', version)
       .replace('__ASSETS__', JSON.stringify(urls)) })
+    this.emitFile({ type: 'asset', fileName: 'release.json',
+      source: JSON.stringify({ revision: process.env.VITE_RELEASE_ID || 'development' }) })
   },
 }
 

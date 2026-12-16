@@ -4,7 +4,7 @@ import {
   Archive, ArrowLeft, Bookmark, ChevronsUpDown, Globe, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
-import { AppOptions, clearDeviceNotifications, syncBadge } from '../components/AppOptions'
+import { AppOptions, clearDeviceNotifications, syncBadge, useWaitingUpdate } from '../components/AppOptions'
 import { Brand } from '../components/Brand'
 import { ChatComposer } from '../components/ChatComposer'
 import { ChatThread } from '../components/ChatThread'
@@ -56,6 +56,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [changingPassword, setChangingPassword] = useState(false)
   const [searchingMessages, setSearchingMessages] = useState(false)
   const [appOptions, setAppOptions] = useState(false)
+  const waitingUpdate = useWaitingUpdate()
   const [globalSearch, setGlobalSearch] = useState(false)
   const [library, setLibrary] = useState(false)
   const [conversationOptions, setConversationOptions] = useState(false)
@@ -102,6 +103,17 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
     setSelectedId(id)
     setRequestedMessage(message ?? null)
   }, [])
+  useEffect(() => {
+    function openNotification(event: MessageEvent) {
+      const payload = event.data
+      if (payload?.type !== 'open-chat' || typeof payload.id !== 'string' || !conversationId.test(payload.id)) return
+      const message = typeof payload.message === 'string' && conversationId.test(payload.message) ? payload.message : null
+      navigate(payload.id, false, message)
+      event.ports[0]?.postMessage(true)
+    }
+    navigator.serviceWorker?.addEventListener('message', openNotification)
+    return () => navigator.serviceWorker?.removeEventListener('message', openNotification)
+  }, [navigate])
   const located = useCallback(() => {
     const url = new URL(location.href)
     url.searchParams.delete('message')
@@ -164,13 +176,19 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
     const element = workspace.current
     if (!viewport || !element) return
     let frame = 0
+    let keyboardOpen = false
+    let viewportWidth = viewport.width
     const update = () => {
       const editing = element.contains(document.activeElement) && document.activeElement?.matches('input, textarea')
-      const usesVisualViewport = matchMedia(smallScreen).matches && Math.abs(viewport.scale - 1) < 0.02 && editing
+      if (Math.abs(viewport.width - viewportWidth) > 40) keyboardOpen = false
+      viewportWidth = viewport.width
+      const reduced = document.documentElement.clientHeight - viewport.height > 100
+      keyboardOpen = reduced && (Boolean(editing) || keyboardOpen)
+      const usesVisualViewport = matchMedia(smallScreen).matches && Math.abs(viewport.scale - 1) < 0.02 && (editing || keyboardOpen)
       if (usesVisualViewport) {
         element.style.setProperty('--workspace-height', `${Math.round(viewport.height)}px`)
         element.style.setProperty('--viewport-offset', `${Math.max(0, Math.round(viewport.offsetTop))}px`)
-        element.toggleAttribute('data-keyboard', document.documentElement.clientHeight - viewport.height > 100)
+        element.toggleAttribute('data-keyboard', keyboardOpen)
       } else {
         element.style.removeProperty('--workspace-height')
         element.style.removeProperty('--viewport-offset')
@@ -196,7 +214,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
 
   useEffect(() => {
     if (!window.matchMedia(smallScreen).matches) return
-    if (activeId) heading.current?.focus()
+    if (activeId) heading.current?.focus({ preventScroll: true })
     else if (lastConversationButton.current?.isConnected) lastConversationButton.current.focus()
     else if (lastConversationButton.current) searchInput.current?.focus()
   }, [activeId])
@@ -295,6 +313,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </div>
         </header>
         <div className="sidebar-tools">
+          {waitingUpdate && <button className="secondary-button" type="button" onClick={() => setAppOptions(true)}>
+            Có bản cập nhật
+          </button>}
           <div className="sidebar-title">
             <h1 id="conversations-title">Hội thoại</h1>
             <span className="new-conversation">

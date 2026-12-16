@@ -18,6 +18,7 @@
   overscroll-behavior: contain;
 }
 .mention-options li { padding: 10px; border-radius: 7px; cursor: pointer; overflow-wrap: anywhere; }
+.mention-options { touch-action: pan-y; }
 .mention-options li[aria-selected="true"], .mention-options li:hover { background: var(--selected); }
 .mention-options span { color: var(--text-secondary); }
 .system-activity {
@@ -54,7 +55,7 @@
 }
 @media (max-width: 700px) {
   html:has(.workspace), body:has(.workspace) { overflow: hidden; overscroll-behavior: none; }
-  .workspace { position: relative; top: var(--viewport-offset, 0px); }
+  .workspace { position: fixed; inset-inline: 0; top: var(--viewport-offset, 0px); }
   .workspace[data-keyboard] .composer-area { padding-bottom: 8px; }
   .workspace :is(input:not([type="file"]), textarea, select) { font-size: 16px; }
   .workspace .group-dialog { max-height: min(80dvh, calc(var(--workspace-height, 100dvh) - 20px)); }

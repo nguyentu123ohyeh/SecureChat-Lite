@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { request } from '../services/auth'
+import { hasDrafts } from '../services/drafts'
 import { GroupDialog } from './GroupDialog'
 
 interface InstallPrompt extends Event {
@@ -21,12 +22,46 @@ if ('serviceWorker' in navigator) {
 }
 
 let registration: Promise<ServiceWorkerRegistration | undefined> | undefined
+const readyUpdate = 'securechat-update-ready'
+let checkedAt = 0
 
 export function registerApp() {
   if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
-    registration ??= navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => undefined)
+    registration ??= navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(current => {
+      function announce() {
+        window.dispatchEvent(new CustomEvent(readyUpdate, { detail: Boolean(current.waiting) }))
+      }
+      function watch() {
+        current.installing?.addEventListener('statechange', announce)
+        announce()
+      }
+      function check() {
+        if (document.visibilityState !== 'visible' || !navigator.onLine || Date.now() - checkedAt < 60000) return
+        checkedAt = Date.now()
+        void current.update().then(announce, () => {})
+      }
+      current.addEventListener('updatefound', watch)
+      navigator.serviceWorker.addEventListener('controllerchange', announce)
+      document.addEventListener('visibilitychange', check)
+      window.addEventListener('online', check)
+      watch()
+      check()
+      return current
+    }).catch(() => undefined)
   }
   return registration
+}
+
+export function useWaitingUpdate() {
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    let open = true
+    const update = (event: Event) => setWaiting((event as CustomEvent<boolean>).detail)
+    window.addEventListener(readyUpdate, update)
+    void registration?.then(current => { if (open) setWaiting(Boolean(current?.waiting)) })
+    return () => { open = false; window.removeEventListener(readyUpdate, update) }
+  }, [])
+  return waiting
 }
 
 export function syncBadge(count: number) {
@@ -55,6 +90,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
   const [waiting, setWaiting] = useState<ServiceWorker>()
   const [settings, setSettings] = useState<PushSettings>()
   const [status, setStatus] = useState('')
+  const [backend, setBackend] = useState<{ revision: string; schema: string }>()
   const [pending, setPending] = useState(false)
   const [canInstall, setCanInstall] = useState(Boolean(installPrompt))
   const [sound, setSound] = useState(() => localStorage.getItem('securechat-notification-sound') === 'on')
@@ -102,6 +138,10 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
     }).catch(() => {
       if (!controller.signal.aborted) setStatus('Không thể tải cài đặt thông báo.')
     })
+    void request('release', { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      const release = await response.json()
+      if (!controller.signal.aborted) setBackend(release)
+    }).catch(() => {})
     return () => { controller.abort(); cleanup?.(); window.removeEventListener(installEvent, updateInstall) }
   }, [])
 
@@ -159,9 +199,19 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
   }
 
   function updateApp() {
-    if (!waiting) return
-    window.addEventListener('pagehide', () => clearTimeout(timer), { once: true })
-    const reload = () => location.reload()
+    if (hasDrafts()) {
+      setStatus('Bản cập nhật đang chờ. Gửi hoặc xóa bản nháp trước khi tải lại.')
+      return
+    }
+    if (!waiting) {
+      location.reload()
+      return
+    }
+    const reload = () => {
+      window.clearTimeout(timer)
+      if (!hasDrafts()) location.reload()
+      else setStatus('Đã cài bản cập nhật. Gửi hoặc xóa bản nháp trước khi tải lại.')
+    }
     const timer = window.setTimeout(() => {
       navigator.serviceWorker.removeEventListener('controllerchange', reload)
       setStatus('Chưa cập nhật được ứng dụng. Vui lòng thử lại.')
@@ -169,6 +219,9 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
     navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true })
     waiting.postMessage('UPDATE')
   }
+
+  const releaseChanged = backend?.revision && backend.revision !== 'development'
+    && import.meta.env.VITE_RELEASE_ID && backend.revision !== import.meta.env.VITE_RELEASE_ID
 
   async function checkUpdate() {
     if (!worker) return
@@ -186,7 +239,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         <p>iPhone hoặc iPad · Mở bằng Safari, chọn Chia sẻ rồi Thêm vào MH chính.</p>
         <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
       </>}
-      {waiting && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
+      {(waiting || releaseChanged) && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
       {!waiting && worker && <button className="secondary-button" onClick={() => { void checkUpdate() }}>Kiểm tra bản cập nhật</button>}
       {settings?.public_key && pushSupported
         ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}
@@ -198,6 +251,16 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         localStorage.setItem('securechat-notification-sound', event.target.checked ? 'on' : 'off')
       }} /> Âm thanh thông báo</label>
       {status && <p role="status">{status}</p>}
+      <details>
+        <summary>Thông tin phiên bản và chẩn đoán</summary>
+        <p>Frontend · {import.meta.env.VITE_RELEASE_ID || 'development'}</p>
+        <p>Backend · {backend?.revision ?? 'Chưa xác minh'}</p>
+        {backend?.schema && <p>Schema · {backend.schema}</p>}
+        <p>Service Worker · {worker?.waiting ? 'waiting' : worker?.installing ? 'installing' : active ? 'active' : 'chưa hoạt động'}</p>
+        <p>HTTPS bảo mật · {window.isSecureContext ? 'Có' : 'Không'}</p>
+        <p>Quyền thông báo · {'Notification' in window ? Notification.permission : 'không hỗ trợ'}</p>
+        <p>Đăng ký push trên thiết bị · {deviceSubscription ? 'Có' : 'Không'}</p>
+      </details>
     </div>
   </GroupDialog>
 }

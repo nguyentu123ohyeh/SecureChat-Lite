@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -54,10 +55,14 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
     raise RuntimeError('Test server health check timed out')
 
 
-def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day16: bool = False) -> int:
+def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day16: bool = False,
+        day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
+    served = directory / 'release' if upgrade_from else dist
+    if upgrade_from:
+        shutil.copytree(upgrade_from, served)
     backend, frontend = unused_port(), unused_port()
     while backend == frontend:
         frontend = unused_port()
@@ -92,8 +97,9 @@ with Session(build_engine(Settings())) as db:
         workers.append(subprocess.Popen([python, '-m', 'uvicorn', 'app.main:create_app', '--factory', '--port', str(backend),
                                          '--ws', 'websockets-sansio', '--no-access-log'], cwd=API, env=env,
                                         stdout=api_log, stderr=subprocess.STDOUT))
-        workers.append(subprocess.Popen(['node', 'node_modules/vite/bin/vite.js', 'preview', '--port', str(frontend),
-                                         '--outDir', str(dist)], cwd=WEB, env=env,
+        # Each fixture has its own port and backend. Upgrade fixtures also have a private writable dist.
+        workers.append(subprocess.Popen(['node', 'node_modules/vite/bin/vite.js', 'preview', '--bypass-lock', '--port', str(frontend),
+                                         '--outDir', str(served)], cwd=WEB, env=env,
                                         stdout=web_log, stderr=subprocess.STDOUT))
         try:
             wait_for_health(origin, workers)
@@ -110,13 +116,42 @@ with Session(build_engine(Settings())) as db:
                                         'display_name': item['label']})['id'] for item in accounts]
         alice = Site(origin)
         alice.post('auth/login', {key: accounts[0][key] for key in ('username', 'password')})
-        alice.post('conversations/direct', {'user_id': ids[1]})
+        direct = alice.post('conversations/direct', {'user_id': ids[1]})
         group = 'Nhóm thử · Kiểm tra tiêu đề nhóm dài trên màn hình điện thoại' if day14 or day15 else 'Nhóm E2E Day 13'
         alice.post('groups', {'name': group, 'member_ids': [ids[1]]})
+        if soak or benchmark or upgrade_from:
+            seed = """
+import json, sys
+from datetime import timedelta
+from uuid import UUID, uuid4
+from sqlalchemy.orm import Session
+from app.core.config import Settings
+from app.core.encryption import seal_message
+from app.core.keyring import load_keyring
+from app.db.base import utc_now
+from app.db.session import build_engine
+from app.models.chat import Conversation, Message
+settings = Settings()
+conversation, owner = map(UUID, json.load(sys.stdin))
+keys = load_keyring(settings.data_key_file, 'data')
+end = utc_now()
+with Session(build_engine(settings)) as db:
+    for index in range(1200):
+        item = uuid4()
+        text = f'Day 17 synthetic history {index:04d}'
+        db.add(Message(id=item, conversation_id=conversation, sender_id=owner,
+                       content=seal_message(keys, item, conversation, text),
+                       created_at=end - timedelta(seconds=1200 - index)))
+    db.get(Conversation, conversation).updated_at = end
+    db.commit()
+"""
+            subprocess.run([python, '-c', seed], cwd=API, env=env, check=True,
+                           input=json.dumps([direct['id'], ids[0]]).encode())
         with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
             fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}
             fixture['day14'] = day14 or day15
             fixture['day15'] = day15
+            fixture['day17'] = day17
             if day15:
                 fixture['screenshots'] = str(ROOT / '.verification' / 'day15' / 'screenshots')
             if day16:
@@ -129,7 +164,18 @@ with Session(build_engine(Settings())) as db:
                 image.save(avatar, 'PNG')
                 fixture.update(day16=True, pdf=str(pdf), avatar=str(avatar),
                                screenshots=str(ROOT / '.verification' / 'day16' / 'screenshots'))
-            return subprocess.run(['node', 'tests/day13-e2e.mjs'], cwd=WEB, input=json.dumps(fixture).encode(), timeout=180).returncode
+            if soak or benchmark or upgrade_from:
+                fixture['conversation'] = direct['id']
+            if upgrade_from:
+                fixture.update(upgrade_directory=str(served), release=str(dist))
+            if day17:
+                screenshots = ROOT / '.verification' / 'day17' / 'screenshots'
+                screenshots.mkdir(parents=True, exist_ok=True)
+                fixture['screenshots'] = str(screenshots)
+            test = ('tests/day17-soak.mjs' if soak else 'tests/day17-perf.mjs' if benchmark else
+                    'tests/day17-upgrade.mjs' if upgrade_from else 'tests/day13-e2e.mjs')
+            return subprocess.run(['node', test], cwd=WEB, input=json.dumps(fixture).encode(),
+                                  timeout=3900 if soak else 180).returncode
     finally:
         for worker in workers:
             with contextlib.suppress(OSError):
@@ -151,5 +197,12 @@ if __name__ == '__main__':
     parser.add_argument('--day14', action='store_true')
     parser.add_argument('--day15', action='store_true')
     parser.add_argument('--day16', action='store_true')
+    parser.add_argument('--day17', action='store_true')
+    parser.add_argument('--soak', action='store_true')
+    parser.add_argument('--benchmark', action='store_true')
+    parser.add_argument('--upgrade-from', type=Path)
     options = parser.parse_args()
-    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14, options.day15 or options.day16, options.day16))
+    raise SystemExit(run(options.browser, options.dist.resolve(), options.day14,
+                         options.day15 or options.day16 or options.day17, options.day16 or options.day17,
+                         options.day17, options.soak, options.benchmark,
+                         options.upgrade_from.resolve() if options.upgrade_from else None))

@@ -2,6 +2,7 @@
 import argparse
 import ast
 import hashlib
+import json
 import re
 import stat
 from pathlib import Path, PurePosixPath
@@ -34,7 +35,7 @@ def payload(dist: Path):
         raise ValueError('Build the production frontend before packaging')
     for file in dist.rglob('*'):
         if file.is_file():
-            if file.suffix.lower() not in ('.html', '.js', '.css', '.svg', '.ico', '.png', '.woff2', '.webmanifest'):
+            if file != dist / 'release.json' and file.suffix.lower() not in ('.html', '.js', '.css', '.svg', '.ico', '.png', '.woff2', '.webmanifest'):
                 raise ValueError('Unexpected frontend artifact')
             yield file, 'apps/web/dist/' + file.relative_to(dist).as_posix()
 
@@ -61,6 +62,11 @@ def build(dist: Path, target: Path) -> str:
         if file.suffix == '.py':
             ast.parse(data, name)
         entries[name] = data
+    if release := entries.get('apps/web/dist/release.json'):
+        version = json.loads(release)
+        if set(version) != {'revision'} or not re.fullmatch(r'[0-9a-f]{7,40}', version['revision']):
+            raise ValueError('Build frontend with VITE_RELEASE_ID set to the source revision')
+        entries['RELEASE.json'] = release
     manifest = ''.join(f'{sha256(data)}  {name}\n' for name, data in entries.items()).encode('utf-8')
     target.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(target, 'x') as archive:

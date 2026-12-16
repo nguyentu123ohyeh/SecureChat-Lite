@@ -61,16 +61,20 @@ async def upload_avatar(request: Request, tasks: BackgroundTasks, db: Db, actor:
         writer = require_chat_writer(request, db)
         info, membership = groups.group_access(db, group_id, writer.id)
         groups.require_role(membership, 'owner')
+        if info.avatar_ciphertext and open_message(db.info['data_keys'], group_id, AVATAR_CONTEXT,
+                                                    info.avatar_ciphertext) == prepared:
+            return groups.get_group(db, group_id, writer.id), False
         info.avatar_ciphertext = seal_message(db.info['data_keys'], group_id, AVATAR_CONTEXT, prepared)
         info.avatar_url = None
         info.updated_at = chat.advance_conversation(db.get(Conversation, group_id), utc_now())
         messaging.activity(db, group_id, writer.id, 'avatar', f'{writer.display_name} đã đổi ảnh đại diện nhóm.')
         result = groups.get_group(db, group_id, writer.id)
         db.commit()
-        return result
+        return result, True
 
-    result = await run_in_threadpool(save)
-    notify(request, tasks, group_id, 'group.updated')
+    result, changed = await run_in_threadpool(save)
+    if changed:
+        notify(request, tasks, group_id, 'group.updated')
     return result
 
 

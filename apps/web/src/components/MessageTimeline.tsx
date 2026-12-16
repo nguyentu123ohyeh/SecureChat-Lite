@@ -52,7 +52,7 @@ export function MessageTimeline({
   const [atEnd, setAtEnd] = useState(true)
   const [menuId, setMenuId] = useState<string>()
   const [recalling, setRecalling] = useState(false)
-  const hold = useRef<{ id: number; x: number; y: number }>(null)
+  const hold = useRef<{ id: number; pointer: number; x: number; y: number }>(null)
   const menu = messages.find(message => message.id === menuId)
   const pinIds = new Set(pinnedMessages?.map(message => message.id))
 
@@ -189,12 +189,17 @@ export function MessageTimeline({
               <div className={own ? 'message message-own' : 'message'}
                 onContextMenu={event => { if (onAction && !message.recalled) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
                 onPointerDown={event => {
-                  if (!onAction || message.recalled || event.pointerType !== 'touch' || (event.target as Element).closest('button')) return
+                  if (!onAction || message.recalled || event.pointerType !== 'touch' || !event.isPrimary
+                    || (event.target as Element).closest('button')) return
                   cancelHold()
-                  hold.current = { id: window.setTimeout(() => openMenu(message.id), 520), x: event.clientX, y: event.clientY }
+                  hold.current = {
+                    id: window.setTimeout(() => { hold.current = null; openMenu(message.id) }, 520),
+                    pointer: event.pointerId, x: event.clientX, y: event.clientY,
+                  }
                 }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
                 onPointerMove={event => {
-                  if (hold.current && Math.hypot(hold.current.x - event.clientX, hold.current.y - event.clientY) > 9) cancelHold()
+                  const touch = hold.current
+                  if (touch?.pointer === event.pointerId && Math.hypot(touch.x - event.clientX, touch.y - event.clientY) > 9) cancelHold()
                 }}>
               <Avatar name={message.sender.name} src={message.sender.avatarUrl} />
               <div className="message-content">

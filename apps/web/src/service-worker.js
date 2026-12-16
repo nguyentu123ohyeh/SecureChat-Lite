@@ -44,7 +44,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
   if (url.pathname === '/api' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(async () => {
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(async () => {
       const cache = await caches.open(cacheName)
       return await cache.match(offline) ?? Response.error()
     }))
@@ -63,11 +63,12 @@ self.addEventListener('push', event => {
   const bodies = new Map([['mention', 'Bạn được nhắc đến trong một hội thoại.'], ['invite', 'Bạn được thêm vào một nhóm.'],
     ['pin', 'Có một tin nhắn mới được ghim.']])
   event.waitUntil(Promise.all([
-    notificationSound().catch(() => false).then(sound => self.registration.showNotification('SecureChat Lite', {
+    Promise.all([notificationSound().catch(() => false), self.clients.matchAll({ type: 'window' })]).then(([sound, windows]) =>
+      self.registration.showNotification('SecureChat Lite', {
       body: bodies.get(data.kind) ?? 'Bạn có tin nhắn mới.',
       icon: '/icons/icon-192.png',
       tag: data.kind === 'mention' ? 'securechat-mention' : 'securechat-message',
-      silent: !sound,
+      silent: !sound || windows.some(client => client.visibilityState === 'visible'),
       data: { id, message },
     })),
     self.navigator.setAppBadge?.(Number.isSafeInteger(data.unread_count) && data.unread_count > 0
@@ -86,6 +87,16 @@ self.addEventListener('notificationclick', event => {
     const active = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
       .find(client => new URL(client.url).origin === url.origin && new URL(client.url).pathname === '/')
     if (active && 'navigate' in active) {
+      if (url.searchParams.has('chat')) {
+        const channel = new MessageChannel()
+        const handled = await new Promise(resolve => {
+          const timer = setTimeout(() => resolve(false), 650)
+          channel.port1.onmessage = event => { clearTimeout(timer); resolve(event.data === true) }
+          active.postMessage({ type: 'open-chat', id, message }, [channel.port2])
+        })
+        channel.port1.close()
+        if (handled) { await active.focus(); return }
+      }
       const opened = await active.navigate(url.href).catch(() => null)
       if (opened) { await opened.focus(); return }
     }
