@@ -145,7 +145,11 @@ def inventory(root):
 
 
 before, restored = map(inventory, sys.argv[3:5])
-if before != restored:
+expected = {Path(row[0]) for row in old.execute('SELECT storage_key FROM attachments')}
+runtime = {Path('.securechat.lock'), Path('.securechat-db')}
+if restored.keys() != expected or before.keys() - expected - runtime:
+    raise ValueError('Unexpected private upload inventory')
+if any(before.get(key) != restored[key] for key in expected):
     raise ValueError('Private upload SHA-256 mismatch')
 print(f'Preserved encrypted uploads: {len(restored)}')
 PYCHECK

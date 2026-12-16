@@ -89,3 +89,38 @@ def test_private_push_session_and_audience(participants, tmp_path, monkeypatch):
     assert bob.post('/api/auth/logout').status_code == 204
     service.deliver(UUID(conversation), UUID(message['id']))
     assert not expected
+
+
+def test_provider_removes_expired_subscription_without_logging_its_address(participants, tmp_path, monkeypatch, caplog):
+    from pywebpush import WebPushException
+    from requests import Response
+
+    _, alice, bob = participants
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = tmp_path / 'fixture-push.pem'
+    pem.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                      serialization.NoEncryption()))
+    service = WebPush(alice.client.app.state.session_factory, pem, 'https://example.invalid')
+    alice.client.app.state.web_push = service
+    endpoint = 'https://fcm.googleapis.com/fcm/send/private-synthetic-identity'
+    assert bob.post('/api/push/subscription', json={
+        'endpoint': endpoint,
+        'keys': {'p256dh': service.public_key, 'auth': urlsafe(bytes(16))},
+    }).status_code == 204
+    assert bob.get('/api/push/settings').json()['enabled']
+
+    def expired(*_args, **_kwargs):
+        response = Response()
+        response.status_code = 410
+        response.url = endpoint
+        raise WebPushException(f'Subscription expired: {endpoint}', response=response)
+
+    monkeypatch.setattr('app.services.push.webpush', expired)
+    conversation = start_direct(alice, bob)
+    message = send(alice, conversation, 'Tin thử Push riêng tư')
+    with caplog.at_level('INFO', logger='app.services.push'):
+        service.deliver(UUID(conversation), UUID(message['id']))
+    assert not bob.get('/api/push/settings').json()['enabled']
+    assert 'HTTP 410' in caplog.text
+    assert endpoint not in caplog.text
+    assert 'Tin thử Push riêng tư' not in caplog.text

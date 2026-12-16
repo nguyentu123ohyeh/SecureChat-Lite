@@ -5,9 +5,18 @@ import { chromium } from 'playwright-core'
 const fixture = JSON.parse(readFileSync(0, 'utf8'))
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+await page.addInitScript(() => {
+  window.testReactCommits = 0
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+    supportsFiber: true,
+    inject: () => 1,
+    onCommitFiberRoot: () => { window.testReactCommits++ },
+    onCommitFiberUnmount: () => {},
+  }
+})
 const client = await page.context().newCDPSession(page)
 const samples = {
-  directories: [], history: [], search: [], open_list: [], open_chat: [], renderer_cpu: [], layouts: [],
+  directories: [], history: [], search: [], open_list: [], open_chat: [], renderer_cpu: [], layouts: [], react_commits: [],
   api_requests: [], realtime: [], menu: [], mention: [], scroll_frames: [], heap_bytes: [],
 }
 const count = 20
@@ -52,10 +61,23 @@ try {
     const listElapsed = performance.now() - listStart
     const requestStart = requests
     const initial = await renderer()
-    const started = performance.now()
-    await thread.evaluate(button => button.click())
-    await seedMessage(page).waitFor()
-    const elapsed = performance.now() - started
+    const render = await thread.evaluate((button, text) => new Promise((resolve, reject) => {
+      const start = performance.now()
+      const commits = window.testReactCommits
+      const watch = new MutationObserver(() => {
+        const ready = [...document.querySelectorAll('.message-content > p')].some(node => node.textContent === text)
+        if (!ready) return
+        watch.disconnect()
+        clearTimeout(deadline)
+        requestAnimationFrame(() => resolve({ elapsed: performance.now() - start, commits: window.testReactCommits - commits }))
+      })
+      const deadline = setTimeout(() => {
+        watch.disconnect()
+        reject(new Error('Chat timeline did not render'))
+      }, 8000)
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true })
+      button.click()
+    }), seedText)
     const rendered = await renderer()
     const requestCount = requests - requestStart
     phase = `API iteration ${i + 4}`
@@ -81,7 +103,8 @@ try {
     if (i < 0) continue
     for (const [name, value] of Object.entries(timings)) samples[name].push(value)
     samples.open_list.push(listElapsed)
-    samples.open_chat.push(elapsed)
+    samples.open_chat.push(render.elapsed)
+    samples.react_commits.push(render.commits)
     samples.renderer_cpu.push((rendered.TaskDuration - initial.TaskDuration) * 1000)
     samples.layouts.push(rendered.LayoutCount - initial.LayoutCount)
     samples.api_requests.push(requestCount)
