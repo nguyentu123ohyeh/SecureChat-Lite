@@ -30,6 +30,8 @@ Lượt đo trước đó dùng đồng hồ ngoài trình duyệt và polling c
 
 `c889789` đạt **p50 138,8 ms và p95 197,3 ms** qua 20 lượt mở cùng một nhóm tổng hợp, với ba lượt làm nóng. Chrome Windows headless dùng viewport 390×844 và đo tới frame đầu tiên sau khi tin xuất hiện. p50 thấp hơn 179 ms. p95 cao hơn 18,3 ms. Số 179/247 ms lịch sử chỉ gồm hai mẫu đơn với quy trình và dữ liệu khác, vì vậy phép đo này chưa xác định được mức thay đổi p95 trên VPS. Bằng chứng tại `perf-staging-c889789.log`.
 
+Lượt chẩn đoán thêm trên cùng nhóm và viewport ghi p50/p95 mở chat **126,8/184,2 ms**, yêu cầu lịch sử **115,9/171,4 ms** và thời gian từ khi yêu cầu lịch sử hoàn tất đến frame **4,4/7,6 ms**. Yêu cầu lịch sử chiếm phần lớn thời gian trong lần đo này. Chưa tách RTT khỏi thời gian xử lý phía máy chủ. Bằng chứng tại `perf-staging-breakdown-c889789.log`.
+
 ## Soak và các số liệu còn thiếu
 
 - Soak dùng 1.200 tin nhắn tổng hợp, hồ sơ nhận mô phỏng điện thoại và hai phiên Chromium. Mỗi chu kỳ đưa hồ sơ nhận offline, gửi lặp cùng khóa idempotency từ hồ sơ gửi, khôi phục mạng, phát `pageshow`, kiểm tra nội dung nhận đúng một lần, một socket còn hoạt động và bản nháp còn nguyên. Đo JavaScript heap sau GC mỗi 5 chu kỳ. Môi trường dev chạy HTTP/WS loopback và dùng thời hạn phiên local. Khóa phiên không hoạt động 20 phút được kiểm thử riêng trong backend theo cấu hình staging.

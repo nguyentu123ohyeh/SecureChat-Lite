@@ -16,7 +16,7 @@ Ngày 16/12/2026 (UTC+7). **Day 17 đã triển khai staging. GO cho kiểm th�
 | --- | --- |
 | Backend local | PASS 186/186, gồm các ca Day 17 và thu hồi Push HTTP 410. |
 | Trình duyệt Windows local | Chrome và Edge vượt E2E, nâng cấp từ Day 15/16 và rollback local. |
-| Tốc độ mở chat | Staging đạt p50 138,8 ms, p95 197,3 ms qua 20 lượt từ Chrome mô phỏng mobile. p95 cao hơn 179 ms. Thiếu baseline staging đo cùng quy trình và số liệu điện thoại thật. |
+| Tốc độ mở chat | Hai lượt đo qua staging đạt p50 126,8–138,8 ms và p95 184,2–197,3 ms, 20 mẫu mỗi lượt. p95 cao hơn 179 ms. Lượt chẩn đoán ghi phần lớn thời gian ở yêu cầu tải lịch sử. Thiếu baseline tương đương và số liệu điện thoại thật. |
 | Phiên bản staging và HTTPS/WSS | PASS. Frontend và backend cùng `c889789f96c33f9fe1439453b9cb6f4d41c8605d`, schema `0010_advanced_messaging`. Tám tài nguyên công khai khớp SHA-256 với gói. API health OK và WSS trả pong. |
 | Dữ liệu kiểm thử hiện tại | PASS. Ba tài khoản tổng hợp đăng nhập bằng mật khẩu cũ trong DPAPI, đúng vai trò. Kiểm tra 54 mục lịch sử của cặp test và SHA-256 của sáu tệp qua HTTPS. ACL quản trị, chat riêng và tải tài liệu ngoài quyền đạt. |
 | SSH, NGINX và dịch vụ | PASS. UID 0 qua phiên SSH đã ghim khóa máy chủ. NGINX, SecureChat Lite, ClamAV và timer backup đều active sau chuyển release. |

@@ -56,7 +56,7 @@ Năm nhóm FAIL trong `DAY16_CHECKLIST.pdf` bao gồm bàn phím/mention/menu/ch
 
 - Đo Day 16 179→247 ms chỉ gồm một lần trước và một lần sau. Chưa đủ dữ liệu để quy riêng mức tăng cho backend, mạng hay UI.
 - Tránh yêu cầu giới hạn tệp lặp lại khi người dùng chuyển hội thoại trong cùng trang. API giữ cưỡng chế giới hạn, mã hóa và quyền truy cập. Lịch sử tiếp tục phân trang. Không thay cơ chế lưu tệp hay thêm virtual list khi chưa có bằng chứng cần thiết.
-- `attachments.ts`, `day17-perf.mjs` và `day17-soak.mjs`. Kết quả cùng điều kiện được mô tả trong [báo cáo hiệu suất](DAY17_PERFORMANCE_REPORT.md). So sánh tương đương trên VPS còn BLOCKED.
+- `attachments.ts`, `day17-perf.mjs` và `day17-soak.mjs`. Lượt phân tích staging ghi yêu cầu lịch sử p95 171,4 ms và phần từ khi yêu cầu kết thúc đến frame p95 7,6 ms. Dữ liệu này định vị phần lớn thời gian ở yêu cầu tải lịch sử, chưa tách RTT và xử lý máy chủ. So sánh trước/sau tương đương trên VPS còn BLOCKED. [Báo cáo hiệu suất](DAY17_PERFORMANCE_REPORT.md).
 
 ### D17-07 · Đối chiếu tính toàn vẹn khi restore
 
