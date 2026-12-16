@@ -35,7 +35,8 @@
 | Staging hiện tại trước Day 17 | PASS baseline | Ba tài khoản DPAPI đúng vai trò và đăng nhập được, Member bị chặn API quản trị, Admin ngoài hội thoại bị từ chối, WSS trả pong, kiểm tra 54 mục lịch sử riêng và SHA-256 của sáu tệp. |
 | Kiểm tra tính toàn vẹn trong installer | PASS local | Có đúng hai tệp trạng thái ở nguồn vẫn đạt. Năm ca lỗi xác nhận installer từ chối thiếu tệp, sai SHA-256, tệp lạ ở nguồn hoặc bản restore và thay đổi hàng dữ liệu. |
 | Restore cách ly và rollback VPS | PASS lần thử đầu có giới hạn | Restore thành công và đối chiếu riêng 60 tệp đầy đủ. Guard cũ chặn hai tệp trạng thái tự sinh và VPS tự quay lại Day 16. |
-| Staging Day 17 sau deploy | BLOCKED | Cần mở lại phiên SSH sau gián đoạn. |
+| Staging Day 17 sau deploy | PASS | Tám tài nguyên khớp SHA-256, backend và frontend cùng `c889789`. WSS, phân quyền, tải tệp, ba tài khoản và các nhóm hồi quy Chrome/Edge trên URL staging đạt. |
+| Backup mã hóa, restore và bảo toàn dữ liệu | PASS VPS | Snapshot mới, so sánh đủ 18 bảng SQLite và SHA-256 của cả 60 tệp mã hóa. Do chính sách restore, ba phiên chưa thu hồi đã được vô hiệu hóa. |
 
 ## Ma trận thiết bị
 

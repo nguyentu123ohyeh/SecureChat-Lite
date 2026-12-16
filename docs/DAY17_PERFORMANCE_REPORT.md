@@ -24,12 +24,16 @@ Day 17 tăng 17,1 ms ở p50 và 11,8 ms ở p95 khi mở chat. Cả hai mốc v
 
 Lặp lại 20 lượt mỗi bản với bộ đếm commit của React. Day 16 dùng 7/7 commit ở p50/p95 và mở chat 97,0/112,2 ms. Day 17 cũng dùng 7/7 commit và mở chat 97,7/124,4 ms. Bộ đếm ghi commit của React root. Số lần thực thi render của từng component chưa được đo. Log `perf-react-before.log` và `perf-react-after.log`.
 
-Lượt đo trước đó dùng đồng hồ ngoài trình duyệt và polling của Playwright. Kết quả mở chat p50/p95 là 163,95/269,28 ms ở Day 16 và 156,62/283,68 ms ở Day 17. Các giá trị này vẫn lưu tại `perf-5b30bfc-before.log` và `perf-5b30bfc-after.log`. Bộ đo trong trình duyệt giảm độ trễ do lịch lấy mẫu của công cụ. Số 179/247 ms lịch sử là hai mẫu đơn trên staging với viewport và mạng khác. Mốc 179 ms trên VPS còn BLOCKED.
+Lượt đo trước đó dùng đồng hồ ngoài trình duyệt và polling của Playwright. Kết quả mở chat p50/p95 là 163,95/269,28 ms ở Day 16 và 156,62/283,68 ms ở Day 17. Các giá trị này vẫn lưu tại `perf-5b30bfc-before.log` và `perf-5b30bfc-after.log`. Bộ đo trong trình duyệt giảm độ trễ do lịch lấy mẫu của công cụ.
+
+## Đo sau triển khai qua HTTPS staging
+
+`c889789` đạt **p50 138,8 ms và p95 197,3 ms** qua 20 lượt mở cùng một nhóm tổng hợp, với ba lượt làm nóng. Chrome Windows headless dùng viewport 390×844 và đo tới frame đầu tiên sau khi tin xuất hiện. p50 thấp hơn 179 ms. p95 cao hơn 18,3 ms. Số 179/247 ms lịch sử chỉ gồm hai mẫu đơn với quy trình và dữ liệu khác, vì vậy phép đo này chưa xác định được mức thay đổi p95 trên VPS. Bằng chứng tại `perf-staging-c889789.log`.
 
 ## Soak và các số liệu còn thiếu
 
 - Soak dùng 1.200 tin nhắn tổng hợp, hồ sơ nhận mô phỏng điện thoại và hai phiên Chromium. Mỗi chu kỳ đưa hồ sơ nhận offline, gửi lặp cùng khóa idempotency từ hồ sơ gửi, khôi phục mạng, phát `pageshow`, kiểm tra nội dung nhận đúng một lần, một socket còn hoạt động và bản nháp còn nguyên. Đo JavaScript heap sau GC mỗi 5 chu kỳ. Môi trường dev chạy HTTP/WS loopback và dùng thời hạn phiên local. Khóa phiên không hoạt động 20 phút được kiểm thử riêng trong backend theo cấu hình staging.
 - **PASS local trên `c889789`**. Lần chạy hoàn thành 30/30 chu kỳ trong 3.600.005 ms. Trong cả 30 chu kỳ, phía nhận chỉ thấy một bản tin, giữ bản nháp và chỉ còn một WebSocket hoạt động sau reconnect. Bảy mẫu heap sau GC từ 3,64 MiB ban đầu đến 5,40 MiB cuối kỳ. Năm mẫu cuối nằm trong khoảng 4,94–5,40 MiB. Bằng chứng tại `.verification/day17/soak-c889789.log`.
 - 58 mẫu working set ghi nhận Uvicorn 65,9–129,6 MiB và nhóm tiến trình Chrome 603,8–687,1 MiB. CPU tích lũy tăng lần lượt 14,85 và 41,61 giây giữa mẫu đầu và mẫu cuối. Tổng working set Chrome có thể tính lặp vùng nhớ dùng chung. Bằng chứng tại `soak-resources-c889789.jsonl`.
-- Cuộn/tìm kiếm trên thiết bị thật, RTT WSS/TLS VPS, số lần render từng component, tốc độ tải thumbnail và so sánh trên mạng tương đương còn thiếu số liệu. `LayoutCount` là số lượt layout trình duyệt.
+- Cuộn/tìm kiếm trên thiết bị thật, RTT WSS/TLS VPS, số lần render từng component, tốc độ tải thumbnail và so sánh trước/sau trên mạng tương đương còn thiếu số liệu. `LayoutCount` là số lượt layout trình duyệt.
 - SQLite local và hồi quy quyền, dữ liệu mã hóa, tệp cũ được mô tả tại [báo cáo hồi quy](DAY17_REGRESSION_REPORT.md).
