@@ -24,12 +24,20 @@ if ('serviceWorker' in navigator) {
 let registration: Promise<ServiceWorkerRegistration | undefined> | undefined
 const readyUpdate = 'securechat-update-ready'
 let checkedAt = 0
+let reloadRequired = false
 
 export function registerApp() {
   if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
     registration ??= navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(current => {
+      let controller = navigator.serviceWorker.controller
       function announce() {
-        window.dispatchEvent(new CustomEvent(readyUpdate, { detail: Boolean(current.waiting) }))
+        window.dispatchEvent(new CustomEvent(readyUpdate, { detail: reloadRequired || Boolean(current.waiting) }))
+      }
+      function controllerChanged() {
+        const next = navigator.serviceWorker.controller
+        if (controller && next && controller !== next) reloadRequired = true
+        controller = next
+        announce()
       }
       function watch() {
         current.installing?.addEventListener('statechange', announce)
@@ -41,7 +49,7 @@ export function registerApp() {
         void current.update().then(announce, () => {})
       }
       current.addEventListener('updatefound', watch)
-      navigator.serviceWorker.addEventListener('controllerchange', announce)
+      navigator.serviceWorker.addEventListener('controllerchange', controllerChanged)
       document.addEventListener('visibilitychange', check)
       window.addEventListener('online', check)
       watch()
@@ -58,7 +66,7 @@ export function useWaitingUpdate() {
     let open = true
     const update = (event: Event) => setWaiting((event as CustomEvent<boolean>).detail)
     window.addEventListener(readyUpdate, update)
-    void registration?.then(current => { if (open) setWaiting(Boolean(current?.waiting)) })
+    void registration?.then(current => { if (open) setWaiting(reloadRequired || Boolean(current?.waiting)) })
     return () => { open = false; window.removeEventListener(readyUpdate, update) }
   }, [])
   return waiting
@@ -88,6 +96,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(false)
   const [deviceSubscription, setDeviceSubscription] = useState<PushSubscription | null>(null)
   const [waiting, setWaiting] = useState<ServiceWorker>()
+  const updateAvailable = useWaitingUpdate()
   const [settings, setSettings] = useState<PushSettings>()
   const [status, setStatus] = useState('')
   const [backend, setBackend] = useState<{ revision: string; schema: string }>()
@@ -203,7 +212,9 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
       setStatus('Bản cập nhật đang chờ. Gửi hoặc xóa bản nháp trước khi tải lại.')
       return
     }
-    if (!waiting) {
+    if (!worker) return
+    const update = worker.waiting
+    if (!update) {
       location.reload()
       return
     }
@@ -217,7 +228,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
       setStatus('Chưa cập nhật được ứng dụng. Vui lòng thử lại.')
     }, 5000)
     navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true })
-    waiting.postMessage('UPDATE')
+    update.postMessage('UPDATE')
   }
 
   const releaseChanged = backend?.revision && backend.revision !== 'development'
@@ -239,7 +250,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         <p>iPhone hoặc iPad · Mở bằng Safari, chọn Chia sẻ rồi Thêm vào MH chính.</p>
         <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
       </>}
-      {(waiting || releaseChanged) && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
+      {(waiting || updateAvailable || releaseChanged) && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
       {!waiting && worker && <button className="secondary-button" onClick={() => { void checkUpdate() }}>Kiểm tra bản cập nhật</button>}
       {settings?.public_key && pushSupported
         ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}

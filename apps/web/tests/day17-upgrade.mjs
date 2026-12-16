@@ -5,7 +5,8 @@ import { chromium } from 'playwright-core'
 
 const fixture = JSON.parse(readFileSync(0, 'utf8'))
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
-const page = await browser.newPage()
+const context = await browser.newContext()
+const page = await context.newPage()
 const button = (name) => page.getByRole('button', { name, exact: true })
 const read = (root, path) => readFileSync(join(root, path), 'utf8')
 const oldIndex = read(fixture.upgrade_directory, 'index.html')
@@ -62,6 +63,10 @@ try {
   await page.goto(chat)
   const message = page.getByRole('region', { name: 'Dòng tin nhắn' }).getByText('Day 17 synthetic history 1199', { exact: true })
   await message.waitFor()
+  const second = await context.newPage()
+  await second.goto(chat)
+  const secondEditor = second.getByRole('textbox', { name: 'Tin nhắn', exact: true })
+  await secondEditor.fill('Bản nháp trong cửa sổ thứ hai')
   const editor = page.getByRole('textbox', { name: 'Tin nhắn', exact: true })
   await editor.fill('Bản nháp khi cập nhật Day 17')
   phase = 'rollback with active draft'
@@ -79,6 +84,12 @@ try {
   await activate()
   await checkCache(oldWorker)
   await message.waitFor()
+  phase = 'rollback notice in another open window'
+  await second.getByRole('button', { name: 'Có bản cập nhật', exact: true }).waitFor({ timeout: 12000 })
+  await second.getByRole('button', { name: 'Có bản cập nhật', exact: true }).click()
+  await second.getByRole('button', { name: 'Cập nhật và tải lại', exact: true }).click()
+  await second.getByText('Bản cập nhật đang chờ. Gửi hoặc xóa bản nháp trước khi tải lại.').waitFor()
+  assert.equal(await secondEditor.inputValue(), 'Bản nháp trong cửa sổ thứ hai')
   console.log(`PASS upgrade, rollback, session, history and Day 17 draft guard (${version(oldWorker)} -> ${version(newWorker)})`)
 } catch (error) {
   const detail = fixture.accounts.reduce((value, account) => value.replaceAll(account.password, '[redacted]'), error.message)

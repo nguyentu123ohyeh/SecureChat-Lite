@@ -6,7 +6,10 @@ const fixture = JSON.parse(readFileSync(0, 'utf8'))
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 const client = await page.context().newCDPSession(page)
-const samples = { directories: [], history: [], search: [], open_chat: [], renderer_cpu: [], layouts: [], api_requests: [] }
+const samples = {
+  directories: [], history: [], search: [], open_list: [], open_chat: [], renderer_cpu: [], layouts: [],
+  api_requests: [], realtime: [], menu: [], mention: [], scroll_frames: [], heap_bytes: [],
+}
 const count = 20
 let requests = 0
 let phase = 'login'
@@ -18,11 +21,20 @@ function summary(values) {
   return { n: sorted.length, p50: percentile(0.5), p95: percentile(0.95) }
 }
 
+async function login(target, account) {
+  await target.goto(fixture.url)
+  await target.getByLabel('Tên đăng nhập').fill(account.username)
+  await target.locator('#password').fill(account.password)
+  await target.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await target.getByRole('heading', { name: 'Hội thoại', exact: true }).waitFor()
+}
+
+const historyRegion = target => target.getByRole('region', { name: 'Dòng tin nhắn' })
+const seedText = 'Day 17 synthetic history 1199'
+const seedMessage = target => historyRegion(target).getByText(seedText, { exact: true })
+
 try {
-  await page.goto(fixture.url)
-  await page.getByLabel('Tên đăng nhập').fill(fixture.accounts[0].username)
-  await page.locator('#password').fill(fixture.accounts[0].password)
-  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await login(page, fixture.accounts[0])
   await page.getByRole('heading', { name: 'Hội thoại', exact: true }).waitFor()
   phase = 'CPU setup'
   await client.send('Performance.enable')
@@ -32,15 +44,17 @@ try {
   }
   for (let i = -3; i < count; i++) {
     phase = `open chat iteration ${i + 4}`
+    const listStart = performance.now()
     await page.goto(fixture.url)
     const thread = page.getByRole('navigation', { name: 'Hội thoại' }).getByRole('button')
       .filter({ hasText: fixture.accounts[1].label }).first()
     await thread.waitFor()
+    const listElapsed = performance.now() - listStart
     const requestStart = requests
     const initial = await renderer()
     const started = performance.now()
     await thread.evaluate(button => button.click())
-    await page.getByRole('region', { name: 'Dòng tin nhắn' }).getByText('Day 17 synthetic history 1199', { exact: true }).waitFor()
+    await seedMessage(page).waitFor()
     const elapsed = performance.now() - started
     const rendered = await renderer()
     const requestCount = requests - requestStart
@@ -66,10 +80,63 @@ try {
     }, fixture.conversation)
     if (i < 0) continue
     for (const [name, value] of Object.entries(timings)) samples[name].push(value)
+    samples.open_list.push(listElapsed)
     samples.open_chat.push(elapsed)
     samples.renderer_cpu.push((rendered.TaskDuration - initial.TaskDuration) * 1000)
     samples.layouts.push(rendered.LayoutCount - initial.LayoutCount)
     samples.api_requests.push(requestCount)
+  }
+  phase = 'realtime and scrolling'
+  const peer = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  await login(peer, fixture.accounts[1])
+  await peer.goto(new URL(`?chat=${fixture.conversation}`, fixture.url).href)
+  await seedMessage(peer).waitFor()
+  const button = (target, name) => target.getByRole('button', { name, exact: true })
+  const editor = target => target.getByRole('textbox', { name: 'Tin nhắn', exact: true })
+  const message = historyRegion(page).locator('.message-entry').filter({ hasText: seedText }).locator('.message')
+  for (let i = 0; i < count; i++) {
+    const list = historyRegion(page)
+    const frame = await list.evaluate(async panel => {
+      const original = panel.scrollTop
+      const last = performance.now()
+      const intervals = []
+      let previous = last
+      for (let step = 0; step < 12; step++) {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        panel.scrollTop = original - (step <= 6 ? step : 12 - step) * 20
+        const current = performance.now()
+        intervals.push(current - previous)
+        previous = current
+      }
+      panel.scrollTop = original
+      return Math.max(...intervals)
+    })
+    const menuStart = performance.now()
+    await message.evaluate(element => element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+    const dialog = page.getByRole('dialog', { name: 'Thao tác tin nhắn' })
+    await dialog.waitFor()
+    const menuElapsed = performance.now() - menuStart
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    const sample = `Day 17 realtime sample ${i + 1}`
+    await editor(page).fill(sample)
+    const sendStart = performance.now()
+    await button(page, 'Gửi tin nhắn').evaluate(element => element.click())
+    await historyRegion(peer).getByText(sample, { exact: true }).waitFor()
+    samples.realtime.push(performance.now() - sendStart)
+    samples.menu.push(menuElapsed)
+    samples.scroll_frames.push(frame)
+    samples.heap_bytes.push((await client.send('Runtime.getHeapUsage')).usedSize)
+  }
+  phase = 'mention'
+  await page.getByRole('navigation', { name: 'Hội thoại' }).getByRole('button').filter({ hasText: fixture.group }).first().click()
+  await page.getByRole('heading', { name: fixture.group, exact: true }).waitFor()
+  for (let i = -3; i < count; i++) {
+    const mention = performance.now()
+    await editor(page).fill('@fixture-b')
+    await page.getByRole('option', { name: /fixture-bob/ }).waitFor()
+    if (i >= 0) samples.mention.push(performance.now() - mention)
+    await editor(page).clear()
   }
   console.log(JSON.stringify(Object.fromEntries(Object.entries(samples).map(([name, values]) => [name, summary(values)]))))
 } catch (error) {
