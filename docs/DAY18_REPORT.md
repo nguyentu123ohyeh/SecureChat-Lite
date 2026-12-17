@@ -2,7 +2,9 @@
 
 Ngày 17/12/2026 (UTC+7). Baseline Day 17 `c889789`. [Staging](https://151.246.214.55/) đang chạy frontend và backend `6936e6e502be504868878d41ff76d2ba9721d466`, schema `0011_notification_controls`.
 
-**GO cho kiểm thử tổng hợp trên staging. Chưa nghiệm thu thiết bị thật. NO-GO production.**
+**GO cho kiểm thử tổng hợp trên staging. Người dùng xác nhận 23/23 ca thủ công PASS. Quyết định production được đánh giá trong [Day 19](DAY19_REPORT.md).**
+
+Ngày 17/12/2026, người dùng xác nhận hoàn thành cả 23 ca trong `DAY18_CHECKLIST.docx`, gồm ca **18-16** về badge. Các ghi chú “chưa nghiệm thu” trong bảng ghi lại trạng thái tại thời điểm triển khai trước khi nhận xác nhận này. Kết quả backend đã ghi là 191/191 PASS. Xác nhận thủ công do người dùng cung cấp, chưa có bản checklist chi tiết theo từng mẫu máy kèm thông báo.
 
 ## Đối chiếu phiếu kiểm thử thực tế
 
@@ -43,6 +45,6 @@ Hai lượt đo HTTPS staging trên cùng nhóm tổng hợp, Chrome Windows mô
 
 - **PASS** 191/191 backend, Chrome/Edge local toàn bộ luồng E2E, nâng cấp và rollback Day 17 local, mô phỏng worker, Chrome/Edge qua staging và kiểm tra API Day 18 qua HTTPS. Gói phát hành chứa 130 tệp đã xác minh, SHA-256 `115b242862d980367d3e532e5d30ba4381e0e6f19833aea5943c59805ca826a4`.
 - **FAIL đã xử lý trong vòng kiểm thử**. Ca kiểm soát cache cũ chặn tệp tái kết nối offline mới. Đã cập nhật danh sách cho phép đúng tệp tĩnh và bổ sung ca tự trở lại. Harness staging từng dùng sai encoding cho selector tiếng Việt; sau khi sửa, Chrome/Edge đều đạt. Bản chạy backend ban đầu gặp lỗi tương thích khi dùng mô hình tài khoản mới trên schema lịch sử. Chuyển tùy chọn Push sang bảng riêng và chạy lại đầy đủ đạt.
-- **NOT TESTED / chưa nghiệm thu**. Các ca cần iPhone và Android thật trong checklist, đặc biệt Push ghim, màn hình khóa, badge, thao tác cảm ứng và khôi phục sau khi OS đóng PWA. Đã có nhóm tổng hợp `Day 18 - Kiem thu dien thoai`. Checklist Word có 23 ca bị ảnh hưởng tại `.verification/day18/DAY18_CHECKLIST.docx`.
+- **PASS theo xác nhận người dùng**. 23/23 ca kiểm thử thiết bị trong checklist, gồm ca 18-16. Checklist Word tại `.verification/day18/DAY18_CHECKLIST.docx`.
 
 Bằng chứng lưu dưới `.verification/day18/`, gồm `backend-final.log`, `final-chrome.log`, `final-msedge.log`, `worker.log`, `deploy.log`, `staging-read.log`, `staging-api.log`, `staging-chrome.log`, `staging-msedge.log` và `service-controls.log`.
