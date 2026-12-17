@@ -2,7 +2,7 @@
 
 ## Môi trường và phương pháp
 
-Backend Day 18 `6936e6e`, Uvicorn một worker, SQLite và kho tệp riêng trên Windows loopback. 100 tài khoản tổng hợp, 20 nhóm, mỗi nhóm 5 thành viên, 1.200 tin lịch sử đã mã hóa. Phiên tổng hợp cấp bằng dịch vụ ứng dụng rồi xác minh identity qua API. Mọi tải đồng thời chạy cách ly. Quét ClamAV và TLS/NGINX được xác minh riêng trên staging. Các số dưới đây chỉ đo loopback.
+Backend Day 18 `6936e6e`, Uvicorn một worker, SQLite và kho tệp riêng trên Windows loopback. Máy thử dùng Intel i7-10700, 8 lõi và 16 luồng, khác VPS 4 vCPU. Bộ dữ liệu có 100 tài khoản tổng hợp, 20 nhóm, mỗi nhóm 5 thành viên, 1.200 tin lịch sử đã mã hóa. Phiên tổng hợp cấp bằng dịch vụ ứng dụng rồi xác minh identity qua API. Mọi tải đồng thời chạy cách ly. Quét ClamAV và TLS/NGINX được xác minh riêng trên staging.
 
 Mỗi mức có ba lượt gửi đồng thời theo nhóm, xác minh ID retry, cùng một lượt lịch sử qua mọi người dùng, ba tệp đồng thời với kiểm SHA-256 và một đợt reconnect toàn bộ. MP4 là tệp tạo riêng bằng FFmpeg. Giá trị p50/p95/p99 dùng nearest rank. Với ba mẫu truyền tệp hoặc một mẫu reconnect tại từng tier, p95/p99 ở đó bằng mẫu cực đại và chỉ có giá trị smoke.
 
@@ -19,9 +19,17 @@ Traceback mức 100 ghi `database is locked` khi xin khóa ghi SQLite qua `lock_
 
 ## Soak 120 phút
 
-Lượt chạy riêng dùng 50 người dùng, 10 nhóm, tiếp tục gửi/nhận, lịch sử, reconnect và kiểm SHA-256 tệp định kỳ. Lấy mẫu CPU, working set, dung lượng DB và kết nối TCP mỗi 30 giây. **Đang chạy, chưa nghiệm thu**. Bằng chứng `soak.log` và `soak-resources.jsonl`. Số kết nối TCP gồm cả HTTP đang mở. Luồng WebSocket được quan sát qua reconnect và dữ liệu đến từng phiên.
+Lượt chạy riêng dùng 50 người dùng, 10 nhóm, tiếp tục gửi/nhận, lịch sử, reconnect và kiểm SHA-256 tệp định kỳ. **INCOMPLETE**. Lượt chạy dừng theo yêu cầu lúc 17:43 (UTC+7). Mốc đã ghi cuối cùng là **42 phút 54 giây, 201 vòng**. Có 85 mẫu tài nguyên, working set 119,66–160,57 MiB và 52–77 kết nối TCP, gồm cả HTTP. Kiểm SQLite chỉ đọc sau dừng trả `integrity_check=ok`, 0 lỗi khóa ngoại, 3.280 tin tính cả dữ liệu seed. Runner ghi nhận Ctrl+C và log backend ghi bắt đầu tắt. Đã xác minh các tiến trình runner, backend và lấy mẫu đều thoát. Chưa có bản ghi hoàn tất của backend, phân vị hoặc kết quả toàn lượt. [Mốc và mẫu tài nguyên](evidence/day19/soak-partial.json).
 
-Chạy lại ở thư mục cách ly mới bằng `scripts/run_day19_load.py --seconds 0 --tiers 10 25 50 100 --output <thư-mục-mới> --video <tệp-MP4-tổng-hợp>`. Soak riêng dùng `--tiers --soak-users 50 --seconds 7200`.
+### Chạy lại soak
+
+Dùng thư mục mới và chạy đủ 7.200 giây liên tục. Nếu dùng máy Linux chạy liên tục, chọn máy tách khỏi staging. Cài phụ thuộc vào venv riêng, dùng service systemd dưới tài khoản thử nghiệm, đặt thư mục làm việc tại checkout và backend chỉ nghe loopback. Dùng `Restart=no` để một lượt gián đoạn được ghi nhận riêng. Giữ stdout, stderr, log backend và số liệu tài nguyên theo từng lượt. Trên Windows, dùng lệnh dưới đây khi có thể giữ máy chạy liên tục. Tên thư mục đầu ra phải chưa tồn tại.
+
+```powershell
+.\.venv\Scripts\python.exe -u scripts/run_day19_load.py --seconds 7200 --soak-users 50 --tiers --output .verification/day19/soak-50-next --video .verification/day19/load-fixture.mp4 > .verification/day19/soak-next.log 2> .verification/day19/soak-next-error.log
+```
+
+Trên Windows, chạy `.verification/day19/observe.ps1` với PID runner, thư mục mới và đường dẫn log tài nguyên riêng. Trên Linux, lấy mẫu CPU, RAM, kết nối, DB/WAL và dung lượng đĩa định kỳ. Chỉ ghi PASS khi runner thoát thành công, có `soak_complete` đủ ít nhất 7.200 giây, `database` PASS và kiểm tra được các xác nhận chức năng trong lượt. Các phép thử tải ngắn chỉ chạy lại khi có bản sửa hoặc cần đo trên máy tương đương VPS.
 
 ## Đo mở chat qua HTTPS staging
 

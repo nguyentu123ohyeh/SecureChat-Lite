@@ -6,9 +6,9 @@
 | --- | --- | --- |
 | Tính năng Day 18 | PASS theo miền đã kiểm | Backend 191/191. Người dùng xác nhận manual 23/23, gồm badge 18-16. |
 | Bảo mật dữ liệu | FAIL theo yêu cầu E2EE | Backend có quyền giải mã. Chủ dữ liệu cần xác nhận chính sách E2EE bắt buộc hay mô hình mã hóa hiện tại phù hợp. Nếu E2EE bắt buộc, cần triển khai và audit giao thức trước dữ liệu thật. |
-| Supply chain | BLOCKED nghiệm thu | pip `25.1.1` có advisory công cụ. Candidate `26.3.1` qua cài offline có kiểm hash trong venv cách ly. Cần ghim lock/hashes và xác minh lại trên Linux đích. |
+| Supply chain | PASS candidate. Bộ công cụ hiện hành còn lỗi | pip `25.1.1` có advisory công cụ. Candidate `26.3.1` cùng wheel lock đã qua cài offline có kiểm hash và `pip check` trong venv Linux cách ly. Cần duyệt dùng lock đó trong môi trường đích. |
 | Tải và p95 | FAIL | 100 phiên có 500 do khóa ghi SQLite trong lab. 50 phiên hoàn thành tải ngắn. Hai lượt HTTPS staging p95 306,8 và 193,7 ms, cùng vượt 179 ms. Cần chốt tải nhân sự rồi chạy lại ở môi trường tương đương hạ tầng production. |
-| Soak 120 phút | Đang đo | Chỉ chấp nhận khi có bản ghi hoàn tất đủ thời lượng với kết quả và số mẫu. |
+| Soak 120 phút | **INCOMPLETE** | Lượt dừng theo yêu cầu. Mốc xác nhận cuối 42 phút 54 giây. Cần lượt mới đủ 120 phút liên tục và bằng chứng kết quả cuối. |
 | Hạ tầng | PASS từng hạng mục đã đo | HTTPS TLS 1.3, WSS, NGINX, UFW, ClamAV, startup policy, backup, SSL renewal, logrotate, dung lượng hoạt động. Backend nghe localhost. |
 | Cảnh báo vận hành | BLOCKED | Có timer và log. Chưa hết vòng test từ sự cố tới nơi nhận cảnh báo có người trực xác nhận. |
 | Backup/restore dữ liệu | PASS phạm vi ứng dụng | Fresh encrypted snapshot và restore cách ly toàn bộ 66 tệp. Restart, restore và rollback có read-back qua API trong lab. |
@@ -17,6 +17,6 @@
 
 VPS hiện có 4 vCPU, 3.909 MiB RAM và 42 GiB trống tại lượt đo. Một Uvicorn worker và SQLite là cấu hình đã xác minh. Kết quả tải Windows loopback không xác lập sức chứa của VPS hoặc SLA.
 
-Gói candidate tại `.verification/day19/production/securechat-day19-candidate.zip`, SHA-256 `869e75cb758fd9d8b6c894209279eb60151793df9a438c2454fc1f50d5c6520a`. Tạo từ bộ ứng dụng bất biến bằng `scripts/package_day19_production.py`. Gói chỉ có mã ứng dụng, migration, phụ thuộc khai báo và frontend. Gói đã qua smoke với cấu hình production trên DB trống, health đạt, API docs tắt và cơ sở dữ liệu có 0 tài khoản / 0 tin. Bằng chứng `production-candidate-check.log`. Đây là artifact chuẩn bị cho review.
+Gói candidate tại `.verification/day19/production/securechat-day19-candidate.zip`, SHA-256 `869e75cb758fd9d8b6c894209279eb60151793df9a438c2454fc1f50d5c6520a`. Tạo từ bộ ứng dụng bất biến bằng `scripts/package_day19_production.py`. Gói chỉ có mã ứng dụng, migration, phụ thuộc khai báo và frontend. Gói đã qua smoke local và Linux cách ly với cấu hình production, health đạt, API docs tắt và cơ sở dữ liệu trống. Bằng chứng `production-candidate-check.log` và `linux-toolchain.log`. Đây là artifact chuẩn bị cho review.
 
 [Rà soát bảo mật](FINAL_SECURITY_AUDIT.md) · [Kiểm thử tải](FINAL_LOAD_TEST_REPORT.md) · [Hướng dẫn triển khai](PRODUCTION_DEPLOYMENT_GUIDE.md) · [Phục hồi](DISASTER_RECOVERY_GUIDE.md).

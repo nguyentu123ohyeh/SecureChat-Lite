@@ -9,9 +9,9 @@ Ngày 17/12/2026 (UTC+7). [Staging](https://151.246.214.55/) trả release `6936
 | Kết quả Day 18 | PASS | 191/191 backend, 23/23 thủ công theo xác nhận người dùng, gồm badge 18-16. |
 | E2EE | FAIL | AES-GCM và TLS/WSS có trong thiết kế. Backend có quyền giải mã tin nhắn và tài liệu. |
 | Kiểm soát bảo mật | PASS có phạm vi | Hồi quy ACL, origin, khóa/thu hồi và mã hóa. Kiểm lại HTTPS/WSS, tài khoản, lịch sử, tệp và bảo vệ hạ tầng trên staging. |
-| Dependency | FAIL gói công cụ | OSV gắn advisory với pip `25.1.1`. Cần chốt toolchain đã vá và kiểm lại trước production. |
+| Dependency | FAIL hiện trạng. PASS candidate cách ly | OSV gắn advisory với pip `25.1.1`. pip `26.3.1` và wheel lock đã cài offline có kiểm checksum trên Ubuntu trong venv cách ly, `pip check` đạt. |
 | Tải cách ly | PASS 10/25/50. FAIL 100 | 100 có lỗi SQLite khóa ghi và HTTP 500. Không suy ra sức chứa VPS từ Windows. |
-| Soak | Đang chạy, chưa nghiệm thu | 50 tài khoản trong 10 nhóm, thời lượng yêu cầu 120 phút. |
+| Soak 120 phút | **INCOMPLETE** | Dừng theo yêu cầu lúc 17:43 (UTC+7). Mốc cuối xác nhận 42 phút 54 giây và 201 vòng với 50 người dùng trong 10 nhóm cách ly. Đã lưu 85 mẫu tài nguyên. |
 | Hiệu suất | FAIL ngưỡng 179 ms | Hai lượt HTTPS staging mở chat p95 306,8 và 193,7 ms. p99 368,5 và 319,6 ms. |
 | Dịch vụ, backup và restore | PASS phạm vi ứng dụng | TLS 1.3, WSS, NGINX, UFW, ClamAV, logrotate và timer. Backup mới 911 ms, restore cách ly 796 ms, 29 tài khoản, 496 tin và SHA-256 toàn bộ 66 tệp được kiểm tra. Archive vận hành mã hóa 94 mục qua xác thực. |
 | Restart và rollback | PASS lab, reboot staging BLOCKED | Restart và rollback trên dữ liệu tổng hợp đã đọc lại tin và tệp. Reboot cần khung bảo trì được duyệt. |
@@ -19,6 +19,16 @@ Ngày 17/12/2026 (UTC+7). [Staging](https://151.246.214.55/) trả release `6936
 | Candidate production | PASS tạo gói | 75 tệp ứng dụng và frontend production đã được chuẩn bị để review. Chưa phát hành. |
 
 Các ca staging chỉ đọc hoặc đi qua quy trình synthetic đã được cấp phép. Staging giữ nguyên release và chưa mở production.
+
+## Tiếp tục Day 19
+
+1. Dùng lại kết quả Day 18 đã xác nhận, tải ngắn, audit bảo mật, smoke staging, backup/restore ứng dụng, restart và rollback lab. Mở lại các ca đã đạt khi có thay đổi liên quan hoặc cần xác minh bản sửa.
+2. Chạy lượt soak mới đủ 7.200 giây liên tục ở mức 50 người dùng theo [hướng dẫn kiểm thử tải](FINAL_LOAD_TEST_REPORT.md#chạy-lại-soak). Giữ riêng checkpoint 42 phút 54 giây. Đối chiếu lỗi, thứ tự, gửi trùng và mất tin, số liệu tài nguyên và trạng thái cuối của lượt mới.
+3. Chốt số người dùng đồng thời cần hỗ trợ và xác minh trên máy cách ly có tài nguyên tương đương VPS. Khoanh vùng p95 vượt 179 ms và xử lý giới hạn SQLite nếu 100 người dùng thuộc mục tiêu.
+4. Chốt yêu cầu E2EE và xử lý advisory của công cụ cài đặt hiện tại. Diễn tập cảnh báo đến người trực, khôi phục trên máy thay thế và escrow ngoài VPS.
+5. Kiểm tra reboot staging khi có khung bảo trì được phê duyệt. Giữ release hiện tại và quyết định **NO-GO production** đến khi đủ bằng chứng nghiệm thu.
+
+[Bằng chứng soak đã lọc để lưu trong Git](evidence/day19/soak-partial.json). Log gốc và tệp SHA-256 lưu trên máy Windows ở `.verification/day19/soak-stopped-20261217-1743/`. Hồ sơ Git chứa mốc kiểm thử và số liệu đo. Nhật ký thô, traceback và dữ liệu thử vẫn lưu cục bộ.
 
 ## Hồ sơ bàn giao
 

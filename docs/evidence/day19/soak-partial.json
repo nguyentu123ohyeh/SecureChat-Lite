@@ -1,0 +1,826 @@
+{
+  "status": "INCOMPLETE",
+  "environment": "Windows loopback, synthetic data",
+  "target_seconds": 7200,
+  "users": 50,
+  "rooms": 10,
+  "stop_requested_on": "2026-12-17T17:43+07:00",
+  "stop_reason": "Operator requested shutdown",
+  "runner_reported_keyboard_interrupt": true,
+  "backend_reported_shutdown_complete": false,
+  "complete_duration_record_present": false,
+  "progress": [
+    {
+      "rounds": 21,
+      "seconds": 261
+    },
+    {
+      "rounds": 41,
+      "seconds": 519
+    },
+    {
+      "rounds": 61,
+      "seconds": 778
+    },
+    {
+      "rounds": 81,
+      "seconds": 1039
+    },
+    {
+      "rounds": 101,
+      "seconds": 1297
+    },
+    {
+      "rounds": 121,
+      "seconds": 1554
+    },
+    {
+      "rounds": 141,
+      "seconds": 1811
+    },
+    {
+      "rounds": 161,
+      "seconds": 2066
+    },
+    {
+      "rounds": 181,
+      "seconds": 2320
+    },
+    {
+      "rounds": 201,
+      "seconds": 2574
+    }
+  ],
+  "resource_samples": [
+    {
+      "at": "2026-12-17T16:59:25.657641+07:00",
+      "cpu_seconds": 3.859,
+      "total_working_set_mib": 119.66,
+      "established_connections": 77.0,
+      "db_bytes": 1028096.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83605061632.0
+    },
+    {
+      "at": "2026-12-17T16:59:57.006075+07:00",
+      "cpu_seconds": 6.297,
+      "total_working_set_mib": 138.71,
+      "established_connections": 52.0,
+      "db_bytes": 1036288.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83605045248.0
+    },
+    {
+      "at": "2026-12-17T17:00:28.098962+07:00",
+      "cpu_seconds": 9.219,
+      "total_working_set_mib": 140.16,
+      "established_connections": 52.0,
+      "db_bytes": 1064960.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83605012480.0
+    },
+    {
+      "at": "2026-12-17T17:00:59.214119+07:00",
+      "cpu_seconds": 11.688,
+      "total_working_set_mib": 142.13,
+      "established_connections": 59.0,
+      "db_bytes": 1081344.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83604996096.0
+    },
+    {
+      "at": "2026-12-17T17:01:30.874394+07:00",
+      "cpu_seconds": 14.438,
+      "total_working_set_mib": 145.43,
+      "established_connections": 52.0,
+      "db_bytes": 1093632.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83604971520.0
+    },
+    {
+      "at": "2026-12-17T17:02:02.305377+07:00",
+      "cpu_seconds": 19.969,
+      "total_working_set_mib": 140.11,
+      "established_connections": 62.0,
+      "db_bytes": 1101824.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83604676608.0
+    },
+    {
+      "at": "2026-12-17T17:02:33.184630+07:00",
+      "cpu_seconds": 23.469,
+      "total_working_set_mib": 139.29,
+      "established_connections": 52.0,
+      "db_bytes": 1114112.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83604660224.0
+    },
+    {
+      "at": "2026-12-17T17:03:04.361260+07:00",
+      "cpu_seconds": 27.703,
+      "total_working_set_mib": 139.95,
+      "established_connections": 52.0,
+      "db_bytes": 1138688.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83604635648.0
+    },
+    {
+      "at": "2026-12-17T17:03:35.542446+07:00",
+      "cpu_seconds": 30.016,
+      "total_working_set_mib": 141.29,
+      "established_connections": 56.0,
+      "db_bytes": 1150976.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602731008.0
+    },
+    {
+      "at": "2026-12-17T17:04:06.380886+07:00",
+      "cpu_seconds": 33.109,
+      "total_working_set_mib": 154.6,
+      "established_connections": 52.0,
+      "db_bytes": 1167360.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602620416.0
+    },
+    {
+      "at": "2026-12-17T17:04:37.661028+07:00",
+      "cpu_seconds": 36.547,
+      "total_working_set_mib": 141.2,
+      "established_connections": 62.0,
+      "db_bytes": 1187840.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602599936.0
+    },
+    {
+      "at": "2026-12-17T17:05:08.585467+07:00",
+      "cpu_seconds": 39.406,
+      "total_working_set_mib": 141.37,
+      "established_connections": 52.0,
+      "db_bytes": 1204224.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602575360.0
+    },
+    {
+      "at": "2026-12-17T17:05:40.195282+07:00",
+      "cpu_seconds": 43.062,
+      "total_working_set_mib": 144.52,
+      "established_connections": 62.0,
+      "db_bytes": 1236992.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602534400.0
+    },
+    {
+      "at": "2026-12-17T17:06:10.973614+07:00",
+      "cpu_seconds": 45.547,
+      "total_working_set_mib": 143.93,
+      "established_connections": 52.0,
+      "db_bytes": 1249280.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602530304.0
+    },
+    {
+      "at": "2026-12-17T17:06:41.766953+07:00",
+      "cpu_seconds": 48.453,
+      "total_working_set_mib": 146.29,
+      "established_connections": 52.0,
+      "db_bytes": 1257472.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602501632.0
+    },
+    {
+      "at": "2026-12-17T17:07:12.653808+07:00",
+      "cpu_seconds": 51.875,
+      "total_working_set_mib": 148.53,
+      "established_connections": 62.0,
+      "db_bytes": 1269760.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602489344.0
+    },
+    {
+      "at": "2026-12-17T17:07:43.517821+07:00",
+      "cpu_seconds": 54.141,
+      "total_working_set_mib": 138.3,
+      "established_connections": 52.0,
+      "db_bytes": 1286144.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602472960.0
+    },
+    {
+      "at": "2026-12-17T17:08:15.022655+07:00",
+      "cpu_seconds": 58.797,
+      "total_working_set_mib": 154.98,
+      "established_connections": 52.0,
+      "db_bytes": 1302528.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602378752.0
+    },
+    {
+      "at": "2026-12-17T17:08:46.124937+07:00",
+      "cpu_seconds": 61.609,
+      "total_working_set_mib": 154.51,
+      "established_connections": 56.0,
+      "db_bytes": 1323008.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602341888.0
+    },
+    {
+      "at": "2026-12-17T17:09:16.977555+07:00",
+      "cpu_seconds": 64.422,
+      "total_working_set_mib": 156.43,
+      "established_connections": 52.0,
+      "db_bytes": 1339392.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602325504.0
+    },
+    {
+      "at": "2026-12-17T17:09:47.922391+07:00",
+      "cpu_seconds": 68.297,
+      "total_working_set_mib": 159.95,
+      "established_connections": 62.0,
+      "db_bytes": 1355776.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602309120.0
+    },
+    {
+      "at": "2026-12-17T17:10:19.071915+07:00",
+      "cpu_seconds": 70.688,
+      "total_working_set_mib": 159.68,
+      "established_connections": 52.0,
+      "db_bytes": 1368064.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83602268160.0
+    },
+    {
+      "at": "2026-12-17T17:10:50.377395+07:00",
+      "cpu_seconds": 74.141,
+      "total_working_set_mib": 140.57,
+      "established_connections": 62.0,
+      "db_bytes": 1388544.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583221760.0
+    },
+    {
+      "at": "2026-12-17T17:11:21.200063+07:00",
+      "cpu_seconds": 76.766,
+      "total_working_set_mib": 141.96,
+      "established_connections": 52.0,
+      "db_bytes": 1396736.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584471040.0
+    },
+    {
+      "at": "2026-12-17T17:11:51.968873+07:00",
+      "cpu_seconds": 79.797,
+      "total_working_set_mib": 143.72,
+      "established_connections": 52.0,
+      "db_bytes": 1409024.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584458752.0
+    },
+    {
+      "at": "2026-12-17T17:12:22.890125+07:00",
+      "cpu_seconds": 84.516,
+      "total_working_set_mib": 158.0,
+      "established_connections": 65.0,
+      "db_bytes": 1433600.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584339968.0
+    },
+    {
+      "at": "2026-12-17T17:12:54.206634+07:00",
+      "cpu_seconds": 87.156,
+      "total_working_set_mib": 157.54,
+      "established_connections": 52.0,
+      "db_bytes": 1454080.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584315392.0
+    },
+    {
+      "at": "2026-12-17T17:13:25.723809+07:00",
+      "cpu_seconds": 91.625,
+      "total_working_set_mib": 143.32,
+      "established_connections": 52.0,
+      "db_bytes": 1474560.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584196608.0
+    },
+    {
+      "at": "2026-12-17T17:13:57.030246+07:00",
+      "cpu_seconds": 94.688,
+      "total_working_set_mib": 144.95,
+      "established_connections": 62.0,
+      "db_bytes": 1490944.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584196608.0
+    },
+    {
+      "at": "2026-12-17T17:14:28.091624+07:00",
+      "cpu_seconds": 97.859,
+      "total_working_set_mib": 144.98,
+      "established_connections": 52.0,
+      "db_bytes": 1515520.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584172032.0
+    },
+    {
+      "at": "2026-12-17T17:14:59.488861+07:00",
+      "cpu_seconds": 101.734,
+      "total_working_set_mib": 146.67,
+      "established_connections": 62.0,
+      "db_bytes": 1536000.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584151552.0
+    },
+    {
+      "at": "2026-12-17T17:15:30.870812+07:00",
+      "cpu_seconds": 104.609,
+      "total_working_set_mib": 147.35,
+      "established_connections": 52.0,
+      "db_bytes": 1552384.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584135168.0
+    },
+    {
+      "at": "2026-12-17T17:16:02.450545+07:00",
+      "cpu_seconds": 109.422,
+      "total_working_set_mib": 149.1,
+      "established_connections": 62.0,
+      "db_bytes": 1568768.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584106496.0
+    },
+    {
+      "at": "2026-12-17T17:16:33.820944+07:00",
+      "cpu_seconds": 112.641,
+      "total_working_set_mib": 141.48,
+      "established_connections": 54.0,
+      "db_bytes": 1576960.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584102400.0
+    },
+    {
+      "at": "2026-12-17T17:17:04.639385+07:00",
+      "cpu_seconds": 116.969,
+      "total_working_set_mib": 155.15,
+      "established_connections": 52.0,
+      "db_bytes": 1589248.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83584012288.0
+    },
+    {
+      "at": "2026-12-17T17:17:36.174807+07:00",
+      "cpu_seconds": 121.078,
+      "total_working_set_mib": 157.52,
+      "established_connections": 62.0,
+      "db_bytes": 1605632.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583995904.0
+    },
+    {
+      "at": "2026-12-17T17:18:07.748536+07:00",
+      "cpu_seconds": 124.234,
+      "total_working_set_mib": 158.23,
+      "established_connections": 52.0,
+      "db_bytes": 1622016.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583979520.0
+    },
+    {
+      "at": "2026-12-17T17:18:38.811463+07:00",
+      "cpu_seconds": 128.578,
+      "total_working_set_mib": 159.6,
+      "established_connections": 62.0,
+      "db_bytes": 1642496.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583959040.0
+    },
+    {
+      "at": "2026-12-17T17:19:09.565301+07:00",
+      "cpu_seconds": 131.062,
+      "total_working_set_mib": 144.72,
+      "established_connections": 58.0,
+      "db_bytes": 1654784.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583946752.0
+    },
+    {
+      "at": "2026-12-17T17:19:40.396215+07:00",
+      "cpu_seconds": 133.859,
+      "total_working_set_mib": 145.44,
+      "established_connections": 52.0,
+      "db_bytes": 1667072.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583930368.0
+    },
+    {
+      "at": "2026-12-17T17:20:11.138292+07:00",
+      "cpu_seconds": 136.984,
+      "total_working_set_mib": 146.8,
+      "established_connections": 62.0,
+      "db_bytes": 1687552.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583913984.0
+    },
+    {
+      "at": "2026-12-17T17:20:41.840025+07:00",
+      "cpu_seconds": 139.141,
+      "total_working_set_mib": 146.8,
+      "established_connections": 52.0,
+      "db_bytes": 1703936.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583897600.0
+    },
+    {
+      "at": "2026-12-17T17:21:12.653070+07:00",
+      "cpu_seconds": 142.125,
+      "total_working_set_mib": 160.57,
+      "established_connections": 52.0,
+      "db_bytes": 1724416.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583733760.0
+    },
+    {
+      "at": "2026-12-17T17:21:43.426814+07:00",
+      "cpu_seconds": 144.938,
+      "total_working_set_mib": 141.92,
+      "established_connections": 62.0,
+      "db_bytes": 1744896.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583778816.0
+    },
+    {
+      "at": "2026-12-17T17:22:14.310905+07:00",
+      "cpu_seconds": 147.922,
+      "total_working_set_mib": 142.79,
+      "established_connections": 52.0,
+      "db_bytes": 1773568.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583746048.0
+    },
+    {
+      "at": "2026-12-17T17:22:45.114011+07:00",
+      "cpu_seconds": 151.422,
+      "total_working_set_mib": 146.34,
+      "established_connections": 62.0,
+      "db_bytes": 1798144.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583713280.0
+    },
+    {
+      "at": "2026-12-17T17:23:16.012056+07:00",
+      "cpu_seconds": 153.922,
+      "total_working_set_mib": 140.06,
+      "established_connections": 52.0,
+      "db_bytes": 1810432.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583700992.0
+    },
+    {
+      "at": "2026-12-17T17:23:47.085278+07:00",
+      "cpu_seconds": 157.484,
+      "total_working_set_mib": 142.64,
+      "established_connections": 52.0,
+      "db_bytes": 1826816.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583684608.0
+    },
+    {
+      "at": "2026-12-17T17:24:17.835027+07:00",
+      "cpu_seconds": 159.625,
+      "total_working_set_mib": 143.69,
+      "established_connections": 58.0,
+      "db_bytes": 1843200.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583668224.0
+    },
+    {
+      "at": "2026-12-17T17:24:48.549061+07:00",
+      "cpu_seconds": 162.047,
+      "total_working_set_mib": 140.28,
+      "established_connections": 52.0,
+      "db_bytes": 1855488.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583655936.0
+    },
+    {
+      "at": "2026-12-17T17:25:19.457109+07:00",
+      "cpu_seconds": 165.594,
+      "total_working_set_mib": 153.48,
+      "established_connections": 65.0,
+      "db_bytes": 1871872.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583561728.0
+    },
+    {
+      "at": "2026-12-17T17:25:50.205698+07:00",
+      "cpu_seconds": 168.078,
+      "total_working_set_mib": 154.09,
+      "established_connections": 52.0,
+      "db_bytes": 1892352.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583541248.0
+    },
+    {
+      "at": "2026-12-17T17:26:21.189091+07:00",
+      "cpu_seconds": 171.016,
+      "total_working_set_mib": 157.35,
+      "established_connections": 52.0,
+      "db_bytes": 1912832.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583512576.0
+    },
+    {
+      "at": "2026-12-17T17:26:52.015228+07:00",
+      "cpu_seconds": 173.703,
+      "total_working_set_mib": 157.45,
+      "established_connections": 61.0,
+      "db_bytes": 1929216.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583504384.0
+    },
+    {
+      "at": "2026-12-17T17:27:22.774176+07:00",
+      "cpu_seconds": 176.375,
+      "total_working_set_mib": 140.26,
+      "established_connections": 52.0,
+      "db_bytes": 1937408.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583496192.0
+    },
+    {
+      "at": "2026-12-17T17:27:53.498964+07:00",
+      "cpu_seconds": 179.953,
+      "total_working_set_mib": 143.23,
+      "established_connections": 62.0,
+      "db_bytes": 1953792.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583479808.0
+    },
+    {
+      "at": "2026-12-17T17:28:24.202120+07:00",
+      "cpu_seconds": 182.141,
+      "total_working_set_mib": 143.33,
+      "established_connections": 52.0,
+      "db_bytes": 1982464.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583442944.0
+    },
+    {
+      "at": "2026-12-17T17:28:55.298895+07:00",
+      "cpu_seconds": 185.578,
+      "total_working_set_mib": 145.22,
+      "established_connections": 62.0,
+      "db_bytes": 1994752.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583438848.0
+    },
+    {
+      "at": "2026-12-17T17:29:26.051563+07:00",
+      "cpu_seconds": 187.844,
+      "total_working_set_mib": 145.5,
+      "established_connections": 53.0,
+      "db_bytes": 2002944.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583430656.0
+    },
+    {
+      "at": "2026-12-17T17:29:56.797570+07:00",
+      "cpu_seconds": 191.375,
+      "total_working_set_mib": 143.09,
+      "established_connections": 52.0,
+      "db_bytes": 2019328.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583303680.0
+    },
+    {
+      "at": "2026-12-17T17:30:27.600226+07:00",
+      "cpu_seconds": 194.797,
+      "total_working_set_mib": 145.78,
+      "established_connections": 62.0,
+      "db_bytes": 2039808.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583275008.0
+    },
+    {
+      "at": "2026-12-17T17:30:58.360862+07:00",
+      "cpu_seconds": 197.125,
+      "total_working_set_mib": 142.38,
+      "established_connections": 52.0,
+      "db_bytes": 2048000.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583275008.0
+    },
+    {
+      "at": "2026-12-17T17:31:29.037699+07:00",
+      "cpu_seconds": 199.859,
+      "total_working_set_mib": 143.5,
+      "established_connections": 52.0,
+      "db_bytes": 2064384.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583258624.0
+    },
+    {
+      "at": "2026-12-17T17:31:59.786596+07:00",
+      "cpu_seconds": 202.375,
+      "total_working_set_mib": 145.22,
+      "established_connections": 62.0,
+      "db_bytes": 2072576.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583250432.0
+    },
+    {
+      "at": "2026-12-17T17:32:30.539440+07:00",
+      "cpu_seconds": 204.172,
+      "total_working_set_mib": 145.55,
+      "established_connections": 52.0,
+      "db_bytes": 2084864.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583238144.0
+    },
+    {
+      "at": "2026-12-17T17:33:01.120993+07:00",
+      "cpu_seconds": 206.344,
+      "total_working_set_mib": 142.61,
+      "established_connections": 62.0,
+      "db_bytes": 2105344.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583217664.0
+    },
+    {
+      "at": "2026-12-17T17:33:32.006802+07:00",
+      "cpu_seconds": 207.547,
+      "total_working_set_mib": 139.57,
+      "established_connections": 52.0,
+      "db_bytes": 2113536.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583209472.0
+    },
+    {
+      "at": "2026-12-17T17:34:02.993011+07:00",
+      "cpu_seconds": 210.188,
+      "total_working_set_mib": 156.86,
+      "established_connections": 62.0,
+      "db_bytes": 2138112.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583107072.0
+    },
+    {
+      "at": "2026-12-17T17:34:33.822096+07:00",
+      "cpu_seconds": 212.219,
+      "total_working_set_mib": 156.65,
+      "established_connections": 52.0,
+      "db_bytes": 2158592.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583082496.0
+    },
+    {
+      "at": "2026-12-17T17:35:04.696993+07:00",
+      "cpu_seconds": 214.469,
+      "total_working_set_mib": 158.63,
+      "established_connections": 52.0,
+      "db_bytes": 2166784.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583008768.0
+    },
+    {
+      "at": "2026-12-17T17:35:35.590266+07:00",
+      "cpu_seconds": 217.328,
+      "total_working_set_mib": 145.72,
+      "established_connections": 62.0,
+      "db_bytes": 2199552.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583037440.0
+    },
+    {
+      "at": "2026-12-17T17:36:06.410019+07:00",
+      "cpu_seconds": 219.297,
+      "total_working_set_mib": 147.47,
+      "established_connections": 52.0,
+      "db_bytes": 2215936.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83583016960.0
+    },
+    {
+      "at": "2026-12-17T17:36:37.224057+07:00",
+      "cpu_seconds": 222.031,
+      "total_working_set_mib": 147.62,
+      "established_connections": 62.0,
+      "db_bytes": 2240512.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582996480.0
+    },
+    {
+      "at": "2026-12-17T17:37:07.925365+07:00",
+      "cpu_seconds": 223.969,
+      "total_working_set_mib": 148.14,
+      "established_connections": 52.0,
+      "db_bytes": 2248704.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582988288.0
+    },
+    {
+      "at": "2026-12-17T17:37:38.507652+07:00",
+      "cpu_seconds": 226.172,
+      "total_working_set_mib": 147.56,
+      "established_connections": 62.0,
+      "db_bytes": 2273280.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582963712.0
+    },
+    {
+      "at": "2026-12-17T17:38:09.120754+07:00",
+      "cpu_seconds": 228.016,
+      "total_working_set_mib": 152.74,
+      "established_connections": 52.0,
+      "db_bytes": 2293760.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582865408.0
+    },
+    {
+      "at": "2026-12-17T17:38:40.017232+07:00",
+      "cpu_seconds": 230.125,
+      "total_working_set_mib": 152.18,
+      "established_connections": 52.0,
+      "db_bytes": 2306048.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582853120.0
+    },
+    {
+      "at": "2026-12-17T17:39:10.605881+07:00",
+      "cpu_seconds": 232.125,
+      "total_working_set_mib": 154.68,
+      "established_connections": 62.0,
+      "db_bytes": 2330624.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582828544.0
+    },
+    {
+      "at": "2026-12-17T17:39:41.362473+07:00",
+      "cpu_seconds": 233.594,
+      "total_working_set_mib": 154.86,
+      "established_connections": 52.0,
+      "db_bytes": 2338816.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582820352.0
+    },
+    {
+      "at": "2026-12-17T17:40:12.016059+07:00",
+      "cpu_seconds": 236.016,
+      "total_working_set_mib": 157.44,
+      "established_connections": 62.0,
+      "db_bytes": 2355200.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582803968.0
+    },
+    {
+      "at": "2026-12-17T17:40:42.554754+07:00",
+      "cpu_seconds": 237.453,
+      "total_working_set_mib": 142.54,
+      "established_connections": 52.0,
+      "db_bytes": 2367488.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582791680.0
+    },
+    {
+      "at": "2026-12-17T17:41:13.182821+07:00",
+      "cpu_seconds": 239.062,
+      "total_working_set_mib": 140.35,
+      "established_connections": 62.0,
+      "db_bytes": 2383872.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582775296.0
+    },
+    {
+      "at": "2026-12-17T17:41:43.743426+07:00",
+      "cpu_seconds": 240.312,
+      "total_working_set_mib": 142.16,
+      "established_connections": 53.0,
+      "db_bytes": 2396160.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582763008.0
+    },
+    {
+      "at": "2026-12-17T17:42:14.444666+07:00",
+      "cpu_seconds": 241.516,
+      "total_working_set_mib": 142.51,
+      "established_connections": 52.0,
+      "db_bytes": 2408448.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582693376.0
+    },
+    {
+      "at": "2026-12-17T17:42:45.114525+07:00",
+      "cpu_seconds": 243.844,
+      "total_working_set_mib": 153.27,
+      "established_connections": 62.0,
+      "db_bytes": 2441216.0,
+      "wal_bytes": 0.0,
+      "free_bytes": 83582578688.0
+    }
+  ],
+  "post_stop_read_only_sqlite_check": {
+    "integrity_ok": true,
+    "foreign_key_violations": 0,
+    "messages_total_including_seed": 3280
+  }
+}
