@@ -1,5 +1,6 @@
 const cacheName = 'securechat-static-__BUILD__'
 const staticAssets = new Set(__ASSETS__)
+staticAssets.add('/offline-reconnect.js')
 const offline = '/offline.html'
 
 self.addEventListener('install', event => {
@@ -59,21 +60,33 @@ self.addEventListener('push', event => {
   try { data = event.data?.json() } catch { return }
   const id = data?.conversation_id
   if (typeof id !== 'string' || !uuid.test(id)) return
-  const message = typeof data.message_id === 'string' && uuid.test(data.message_id) ? data.message_id : undefined
+  const message = data.message_id
+  if (typeof message !== 'string' || !uuid.test(message)) return
   const bodies = new Map([['mention', 'Bạn được nhắc đến trong một hội thoại.'], ['invite', 'Bạn được thêm vào một nhóm.'],
     ['pin', 'Có một tin nhắn mới được ghim.']])
-  event.waitUntil(Promise.all([
-    Promise.all([notificationSound().catch(() => false), self.clients.matchAll({ type: 'window' })]).then(([sound, windows]) =>
-      self.registration.showNotification('SecureChat Lite', {
-      body: bodies.get(data.kind) ?? 'Bạn có tin nhắn mới.',
+  const kind = bodies.has(data.kind) ? data.kind : 'message'
+  event.waitUntil((async () => {
+    // Recheck visibility, mute and unread state with the current cookie. Provider payloads contain no content.
+    const response = await fetch(`/api/push/display/${id}/${message}?kind=${kind}`, {
+      cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(4500),
+    })
+    if (response.status === 401) await self.navigator.clearAppBadge?.().catch(() => {})
+    if (!response.ok) return
+    const state = await response.json()
+    const [sound, windows] = await Promise.all([
+      notificationSound().catch(() => false), self.clients.matchAll({ type: 'window' }),
+    ])
+    const count = state.count
+    await Promise.all([
+      count > 0 ? self.navigator.setAppBadge?.(count)?.catch(() => {}) : self.navigator.clearAppBadge?.()?.catch(() => {}),
+      self.registration.showNotification(state.sender || 'SecureChat Lite', {
+      body: state.content || bodies.get(kind) || 'Bạn có tin nhắn mới.',
       icon: '/icons/icon-192.png',
-      tag: data.kind === 'mention' ? 'securechat-mention' : 'securechat-message',
+      tag: kind === 'mention' ? 'securechat-mention' : 'securechat-message',
       silent: !sound || windows.some(client => client.visibilityState === 'visible'),
       data: { id, message },
-    })),
-    self.navigator.setAppBadge?.(Number.isSafeInteger(data.unread_count) && data.unread_count > 0
-      ? data.unread_count : 1)?.catch(() => {}),
-  ]))
+    })])
+  })().catch(() => {}))
 })
 
 self.addEventListener('notificationclick', event => {

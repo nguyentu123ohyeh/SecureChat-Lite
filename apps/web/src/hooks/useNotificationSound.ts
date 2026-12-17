@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isMuted } from '../services/chat'
 import type { ChatEvent, ConversationPreference } from '../services/chat'
 
 export function useNotificationSound(
@@ -20,7 +21,7 @@ export function useNotificationSound(
     const unsubscribe = subscribe(event => {
       const preferences = currentPreferences.current
       if (event.type !== 'message.new' || event.message.sender.id === accountId || !preferences
-        || preferences[event.conversation_id]?.muted || !enabled() || audio?.state !== 'running'
+        || isMuted(preferences[event.conversation_id]) || !enabled() || audio?.state !== 'running'
         || document.visibilityState !== 'visible' || Date.now() - last < 650) return
       last = Date.now()
       const oscillator = audio.createOscillator()

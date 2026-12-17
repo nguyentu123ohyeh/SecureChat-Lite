@@ -1,4 +1,5 @@
 from datetime import timedelta
+from hmac import digest
 from threading import BoundedSemaphore
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -20,6 +21,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 Db = Annotated[Session, Depends(get_db)]
 LOGIN_VERIFICATIONS = BoundedSemaphore(4)
 IDLE_WINDOW = timedelta(minutes=20)
+
+
+@router.get('/draft-key')
+def draft_key(request: Request, db: Db):
+    token = request.cookies.get(COOKIE_NAME)
+    if token is None or session_user(db, token) is None:
+        raise HTTPException(401, 'Authentication required')
+    return {'key': digest(token.encode('ascii'), b'securechat-lite:draft:v1', 'sha256').hex()}
 
 
 def check_origin(request: Request) -> None:

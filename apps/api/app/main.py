@@ -37,7 +37,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0010_advanced_messaging'
+SCHEMA_REVISION = '0011_notification_controls'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

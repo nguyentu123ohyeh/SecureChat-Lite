@@ -1,3 +1,5 @@
+from datetime import timedelta
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -25,13 +27,16 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
     pinned: bool | None = None
     muted: bool | None = None
+    mute_hours: Literal[1, 8, 24] | None = None
     archived: bool | None = None
     unread: bool | None = None
     share_presence: bool | None = None
 
 
 def preference_data(item):
-    return {'pinned_at': item.pinned_at, 'muted': item.muted, 'archived': item.archived, 'unread': item.unread,
+    return {'pinned_at': item.pinned_at, 'muted': item.notifications_muted,
+            'muted_until': item.muted_until.isoformat() + 'Z' if item.muted_until else None,
+            'archived': item.archived, 'unread': item.unread,
             'share_presence': item.share_presence}
 
 
@@ -54,11 +59,19 @@ def change_preferences(request: Request, tasks: BackgroundTasks, db: Db, actor: 
         db.add(item)
     if fields.pinned is not None:
         item.pinned_at = (item.pinned_at or utc_now()) if fields.pinned else None
-    for key in ('muted', 'archived', 'unread', 'share_presence'):
+    if fields.mute_hours is not None and fields.muted is False:
+        raise HTTPException(422, 'Invalid mute settings')
+    if fields.mute_hours is not None or fields.muted is not None:
+        item.muted = fields.mute_hours is not None or fields.muted is True
+        item.muted_until = utc_now() + timedelta(hours=fields.mute_hours) if fields.mute_hours else None
+    for key in ('archived', 'unread', 'share_presence'):
         if (value := getattr(fields, key)) is not None:
             setattr(item, key, value)
-    db.commit()
-    tasks.add_task(request.app.state.chat_hub.publish, conversation_id, 'preferences.changed', only=actor.id)
+    hub = request.app.state.chat_hub
+    hub.commit_access_change(db)
+    tasks.add_task(hub.publish, conversation_id, 'preferences.changed', only=actor.id)
+    if fields.share_presence is not None:
+        tasks.add_task(hub.publish, conversation_id, 'presence.changed', exclude=actor.id)
     return preference_data(item)
 
 

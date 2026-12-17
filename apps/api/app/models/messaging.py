@@ -39,8 +39,13 @@ class ConversationPreference(Base):
     pinned_at: Mapped[datetime | None] = mapped_column(DateTime)
     archived: Mapped[bool] = mapped_column(default=False)
     muted: Mapped[bool] = mapped_column(default=False)
+    muted_until: Mapped[datetime | None] = mapped_column(DateTime)
     unread: Mapped[bool] = mapped_column(default=False)
     share_presence: Mapped[bool] = mapped_column(default=False)
+
+    @property
+    def notifications_muted(self) -> bool:
+        return self.muted and (self.muted_until is None or self.muted_until > utc_now())
 
 
 class SavedConversation(Base):
@@ -48,3 +53,10 @@ class SavedConversation(Base):
 
     user_id: Mapped[UUID] = mapped_column(ForeignKey('users.id'), primary_key=True)
     conversation_id: Mapped[UUID] = mapped_column(ForeignKey('conversations.id'), unique=True)
+
+
+class NotificationPreference(Base):
+    __tablename__ = 'notification_preferences'
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey('users.id'), primary_key=True)
+    preview: Mapped[str] = mapped_column(String(12))

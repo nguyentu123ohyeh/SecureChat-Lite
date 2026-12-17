@@ -9,6 +9,7 @@ import { Brand } from '../components/Brand'
 import { ChatComposer } from '../components/ChatComposer'
 import { ChatThread } from '../components/ChatThread'
 import { ConversationInfo, presenceLabels } from '../components/ConversationInfo'
+import { ConversationNotifications } from '../components/ConversationNotifications'
 import { ConversationSection } from '../components/ConversationSection'
 import { GroupEditor } from '../components/GroupEditor'
 import { GroupInfoPanel } from '../components/GroupInfoPanel'
@@ -21,9 +22,10 @@ import type { ThemeControls } from '../components/ThemeButton'
 import { useChat } from '../hooks/useChat'
 import { useNotificationSound } from '../hooks/useNotificationSound'
 import { logout } from '../services/auth'
-import { getPreferences, getPresence, savedConversation, setPreference } from '../services/chat'
-import type { ConversationPreference } from '../services/chat'
+import { getPreferences, getPresence, isMuted, savedConversation, setPreference } from '../services/chat'
+import type { ConversationPreference, PreferenceChange } from '../services/chat'
 import { groupConversation } from '../services/groups'
+import { pruneDrafts } from '../services/drafts'
 import type { Account, Conversation } from '../types/chat'
 import '../styles/chat.css'
 import '../styles/groups.css'
@@ -163,13 +165,39 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       if (!controller.signal.aborted) setOnline({ id: activeId, value })
     }, () => {}) }
     poll()
+    const unsubscribe = chat.socket.subscribe(event => {
+      if (event.type === 'presence.changed' && event.conversation_id === activeId) {
+        setOnline(undefined)
+        poll()
+      }
+    })
     const timer = window.setInterval(poll, 12000)
-    return () => { window.clearInterval(timer); controller.abort() }
-  }, [activeId, direct])
+    return () => { window.clearInterval(timer); controller.abort(); unsubscribe() }
+  }, [activeId, direct, chat.socket.subscribe])
 
   useEffect(() => {
-    syncBadge(conversations.reduce((total, item) => total + (item.unreadCount ?? 0), 0))
-  }, [conversations])
+    const resume = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('pageshow', resume)
+    return () => {
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('pageshow', resume)
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    if (!chat.loading && !chat.loadError) {
+      syncBadge(conversations.reduce((total, item) => total + (item.unreadCount ?? 0), 0))
+    }
+  }, [conversations, chat.loading, chat.loadError])
+
+  useEffect(() => {
+    if (!chat.loading && !chat.loadError) {
+      pruneDrafts(new Set(conversations.map(item => `${account.id}:${item.membershipId ?? item.id}`)))
+    }
+  }, [account.id, chat.loading, chat.loadError, conversations])
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -236,15 +264,23 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   }
 
   async function setting(key: 'pinned' | 'muted' | 'archived' | 'unread' | 'share_presence', value: boolean) {
+    await updatePreference({ [key]: value })
+  }
+
+  async function updatePreference(fields: PreferenceChange) {
     if (!activeId) return
     try {
-      const result = await setPreference(activeId, { [key]: value })
+      const result = await setPreference(activeId, fields)
       setPreferences(current => ({ ...current, [activeId]: result }))
-      if ((key === 'archived' || key === 'unread') && value) navigate(null, true)
+      if (fields.archived || fields.unread) navigate(null, true)
     } catch (error) {
       if (!chat.handleAuthError(error)) setSettingsError('Không thể cập nhật hội thoại.')
     }
   }
+
+  const notificationOptions = selected && selected.id !== saved
+    ? <ConversationNotifications preference={preferences[selected.id]} direct={direct}
+        onChange={fields => { void updatePreference(fields) }} /> : undefined
 
   function resizeSidebar(width: number) {
     const next = Math.min(Math.max(250, Math.round(width)), 440)
@@ -439,14 +475,14 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             title="Tìm trong hội thoại" onClick={() => setSearchingMessages(true)}><Search size={20} aria-hidden="true" /></button>}
           {selected?.kind === 'group' && selected.id !== saved ? <GroupInfoPanel key={selected.membershipId} conversation={selected}
             accountId={account.id} version={chat.socket.version} subscribe={chat.socket.subscribe}
-            onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} />
-            : <ConversationInfo key={selected?.id} conversation={selected} />}
+            onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} options={notificationOptions} />
+            : <ConversationInfo key={selected?.id} conversation={selected} options={notificationOptions} />}
         </header>
         {selected ? <ChatThread key={selected.membershipId ?? selected.id} conversation={selected} accountId={account.id} {...chat.socket}
           onRefresh={chat.refresh} handleAuthError={chat.handleAuthError} searching={searchingMessages}
           onCloseSearch={() => setSearchingMessages(false)} library={library} onCloseLibrary={() => setLibrary(false)}
           saved={selected.id === saved} requestedMessage={requestedMessage} onLocated={located} viewer={account}
-          muted={preferences[selected.id]?.muted} /> : (
+          muted={isMuted(preferences[selected.id])} /> : (
           <>
             <MessageTimeline accountId={account.id} />
             <ChatComposer />
@@ -466,17 +502,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           <button className="secondary-button" onClick={() => { void setting('pinned', !preferences[selected.id]?.pinned_at) }}>
             {preferences[selected.id]?.pinned_at ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'}
           </button>
-          <button className="secondary-button" onClick={() => { void setting('muted', !preferences[selected.id]?.muted) }}>
-            {preferences[selected.id]?.muted ? 'Bật thông báo hội thoại' : 'Tắt thông báo hội thoại'}
-          </button>
+          {notificationOptions}
           <button className="secondary-button" onClick={() => { void setting('archived', !preferences[selected.id]?.archived) }}>
             {preferences[selected.id]?.archived ? 'Đưa ra khỏi lưu trữ' : 'Lưu trữ hội thoại'}
           </button>
           <button className="secondary-button" onClick={() => { void setting('unread', true) }}>Đánh dấu chưa đọc</button>
-          {selected.kind === 'direct' && <button className="secondary-button"
-            onClick={() => { void setting('share_presence', !preferences[selected.id]?.share_presence) }}>
-            {preferences[selected.id]?.share_presence ? 'Ẩn trạng thái online của tôi' : 'Chia sẻ trạng thái online của tôi'}
-          </button>}
         </div>
       </GroupDialog>}
       {creatingGroup && <GroupEditor mode={{ kind: 'create' }} onClose={() => setCreatingGroup(false)}

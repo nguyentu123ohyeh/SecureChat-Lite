@@ -5,7 +5,7 @@ import type { AttachmentLimits } from '../services/attachments'
 import { editMessage, getHistory, getMessage, getPins, getReaders, markRead, removeMessage, sendMessage, toMessage, updatePin } from '../services/chat'
 import type { ChatEvent, Person } from '../services/chat'
 import { getGroup } from '../services/groups'
-import { getDraft, rememberDraft, trackComposer } from '../services/drafts'
+import { draftReplyId, getDraft, rememberDraft, rememberSend, restoreDraft, trackComposer } from '../services/drafts'
 import type { GroupDetails } from '../services/groups'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { ChatComposer } from './ChatComposer'
@@ -67,6 +67,21 @@ export function ChatThread({
   const [revision, setRevision] = useState(0)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [draft, setDraft] = useState(() => getDraft(draftKey))
+  const draftChanged = useRef(false)
+  const recoveredReply = useRef<string>(undefined)
+  useEffect(() => {
+    let open = true
+    const controller = new AbortController()
+    void restoreDraft(draftKey).then(text => {
+      if (!open || draftChanged.current) return
+      setDraft(text)
+      recoveredReply.current = draftReplyId(draftKey)
+      if (recoveredReply.current) void getMessage(id, recoveredReply.current, controller.signal).then(message => {
+        if (open && !draftChanged.current && recoveredReply.current === message.id) setReply(message)
+      }, () => {})
+    })
+    return () => { open = false; controller.abort() }
+  }, [draftKey, id])
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
   const [retrySend, setRetrySend] = useState(false)
@@ -298,6 +313,7 @@ export function ChatThread({
   }, [draftKey, files.length, editing, sending, reply])
 
   function changeDraft(value: string) {
+    draftChanged.current = true
     setDraft(value)
     if (!editing) rememberDraft(draftKey, value)
     setNotice('')
@@ -348,7 +364,6 @@ export function ChatThread({
     if (outgoing.current?.text !== text || outgoing.current.files !== files || outgoing.current.reply !== reply?.id) {
       outgoing.current = { text, files, key: crypto.randomUUID(), reply: reply?.id }
     }
-    const { key } = outgoing.current
     setSending(true)
     setSendError('')
     setRetrySend(false)
@@ -360,12 +375,17 @@ export function ChatThread({
       setProgress(0)
     }
     try {
+      const replyId = reply?.id ?? recoveredReply.current
+      const key = !editing && !files.length
+        ? await rememberSend(draftKey, draft, replyId)
+        : outgoing.current!.key
       const message = editing ? await editMessage(id, editing.id, text) : files.length
-        ? await uploadAttachments(id, files, text, key, setProgress, controller.signal, reply?.id)
-        : await sendMessage(id, text, key, reply?.id)
+        ? await uploadAttachments(id, files, text, key, setProgress, controller.signal, replyId)
+        : await sendMessage(id, text, key, replyId)
       setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [message]) }))
       setDraft(editing ? savedDraft.current : '')
       if (!editing) {
+        recoveredReply.current = undefined
         if (getDraft(draftKey) === draft) rememberDraft(draftKey, '')
         setFiles([])
         setReply(undefined)
@@ -393,6 +413,7 @@ export function ChatThread({
   }
 
   function clearContext() {
+    recoveredReply.current = undefined
     if (editing) setDraft(savedDraft.current)
     setEditing(undefined)
     setReply(undefined)
@@ -574,6 +595,7 @@ export function ChatThread({
         onLocate={identifier => { void locate(identifier) }} />}
       {pinTarget && <GroupDialog title="Ghim tin nhắn" pending={false} onClose={() => setPinTarget(undefined)}>
         <div className="message-actions">
+          <p>Ghim im lặng vẫn cập nhật danh sách ghim. Thông báo chỉ gửi đến thành viên có quyền và đang bật thông báo hội thoại.</p>
           <button className="primary-button" onClick={() => { void changePin(pinTarget.id, true, true) }}>Ghim và thông báo</button>
           <button className="secondary-button" onClick={() => { void changePin(pinTarget.id, true) }}>Ghim không thông báo</button>
         </div>

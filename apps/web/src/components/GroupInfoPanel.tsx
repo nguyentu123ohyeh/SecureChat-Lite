@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Info, LogOut, Pencil, UserMinus, UserPlus, X } from 'lucide-react'
 import { ApiError } from '../services/auth'
 import type { ChatEvent } from '../services/chat'
@@ -24,10 +25,11 @@ interface Props {
   onChange: () => void
   onAccessLost: () => void
   handleAuthError: (error: unknown) => boolean
+  options?: ReactNode
 }
 
 export function GroupInfoPanel({
-  conversation, accountId, version, subscribe, onChange, onAccessLost, handleAuthError,
+  conversation, accountId, version, subscribe, onChange, onAccessLost, handleAuthError, options,
 }: Props) {
   const id = conversation.id
   const disclosure = useRef<HTMLDetailsElement>(null)
@@ -115,6 +117,7 @@ export function GroupInfoPanel({
             <X size={18} aria-hidden="true" />
           </button>
         </header>
+        {options}
         {error && <p className="form-error" role="alert">{error}</p>}
         {!group && !error && <p className="muted" role="status">Đang tải thông tin nhóm…</p>}
         {group && <>

@@ -56,7 +56,8 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
 
 
 def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day16: bool = False,
-        day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None) -> int:
+        day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None,
+        day18: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -152,6 +153,7 @@ with Session(build_engine(settings)) as db:
             fixture['day14'] = day14 or day15
             fixture['day15'] = day15
             fixture['day17'] = day17
+            fixture['day18'] = day18
             if day15:
                 fixture['screenshots'] = str(ROOT / '.verification' / 'day15' / 'screenshots')
             if day16:
@@ -169,7 +171,7 @@ with Session(build_engine(settings)) as db:
             if upgrade_from:
                 fixture.update(upgrade_directory=str(served), release=str(dist))
             if day17:
-                screenshots = ROOT / '.verification' / 'day17' / 'screenshots'
+                screenshots = ROOT / '.verification' / ('day18' if day18 else 'day17') / 'screenshots'
                 screenshots.mkdir(parents=True, exist_ok=True)
                 fixture['screenshots'] = str(screenshots)
             test = ('tests/day17-soak.mjs' if soak else 'tests/day17-perf.mjs' if benchmark else
@@ -198,11 +200,13 @@ if __name__ == '__main__':
     parser.add_argument('--day15', action='store_true')
     parser.add_argument('--day16', action='store_true')
     parser.add_argument('--day17', action='store_true')
+    parser.add_argument('--day18', action='store_true')
     parser.add_argument('--soak', action='store_true')
     parser.add_argument('--benchmark', action='store_true')
     parser.add_argument('--upgrade-from', type=Path)
     options = parser.parse_args()
     raise SystemExit(run(options.browser, options.dist.resolve(), options.day14,
-                         options.day15 or options.day16 or options.day17, options.day16 or options.day17,
-                         options.day17, options.soak, options.benchmark,
-                         options.upgrade_from.resolve() if options.upgrade_from else None))
+                         options.day15 or options.day16 or options.day17 or options.day18,
+                         options.day16 or options.day17 or options.day18,
+                         options.day17 or options.day18, options.soak, options.benchmark,
+                         options.upgrade_from.resolve() if options.upgrade_from else None, options.day18))

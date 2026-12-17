@@ -90,6 +90,7 @@ function keyBytes(key: string) {
 }
 
 type PushSettings = { public_key: string | null; enabled: boolean }
+type PreviewMode = 'generic' | 'sender' | 'content'
 
 export function AppOptions({ onClose }: { onClose: () => void }) {
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
@@ -98,6 +99,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
   const [waiting, setWaiting] = useState<ServiceWorker>()
   const updateAvailable = useWaitingUpdate()
   const [settings, setSettings] = useState<PushSettings>()
+  const [preview, setPreview] = useState<PreviewMode>()
   const [status, setStatus] = useState('')
   const [backend, setBackend] = useState<{ revision: string; schema: string }>()
   const [pending, setPending] = useState(false)
@@ -151,6 +153,10 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
       const release = await response.json()
       if (!controller.signal.aborted) setBackend(release)
     }).catch(() => {})
+    void request('push/preview', { signal: controller.signal }).then(async response => {
+      const value = await response.json() as { mode: PreviewMode }
+      if (!controller.signal.aborted) setPreview(value.mode)
+    }).catch(() => {})
     return () => { controller.abort(); cleanup?.(); window.removeEventListener(installEvent, updateInstall) }
   }, [])
 
@@ -164,6 +170,17 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
     installPrompt = undefined
     window.dispatchEvent(new Event(installEvent))
     try { await prompt.prompt() } catch { setStatus('Không thể mở hộp thoại cài đặt.') }
+  }
+
+  async function changePreview(mode: PreviewMode) {
+    setPending(true)
+    try {
+      await request('push/preview', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }) })
+      setPreview(mode)
+      setStatus('')
+    } catch { setStatus('Không thể lưu nội dung thông báo.') }
+    finally { setPending(false) }
   }
 
   async function togglePush() {
@@ -256,7 +273,15 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}
           onClick={() => { void togglePush() }}>{settings.enabled ? 'Tắt thông báo tin nhắn' : 'Bật thông báo tin nhắn'}</button>
         : <p>Thông báo cần trình duyệt hỗ trợ. Trên iOS/iPadOS 16.4 trở lên, hãy mở từ màn hình chính.</p>}
-      <p>Thông báo chỉ báo có tin nhắn mới và gắn với phiên đăng nhập đang dùng.</p>
+      {preview && <label>Nội dung thông báo
+        <select value={preview} disabled={pending} onChange={event => { void changePreview(event.currentTarget.value as PreviewMode) }}>
+          <option value="generic">Chỉ thông báo chung</option>
+          <option value="sender">Hiện tên người gửi</option>
+          <option value="content">Hiện tên người gửi và nội dung</option>
+        </select>
+      </label>}
+      {preview && preview !== 'generic' && <p>Màn hình khóa có thể hiển thị thông tin đã chọn.</p>}
+      <p>Để chia sẻ trạng thái Online, mở Thông tin hội thoại trong chat cá nhân.</p>
       <label><input type="checkbox" checked={sound} onChange={event => {
         setSound(event.target.checked)
         localStorage.setItem('securechat-notification-sound', event.target.checked ? 'on' : 'off')

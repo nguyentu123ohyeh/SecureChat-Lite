@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
 from app.core.encryption import open_message, seal_message
@@ -251,6 +251,7 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
         select(Message, User).join(User, User.id == Message.sender_id)
         .join(ConversationMember, ConversationMember.conversation_id == Message.conversation_id)
         .where(
+            Message.conversation_id == member.conversation_id,
             ConversationMember.id == member.id, ConversationMember.left_at.is_(None),
             include_recalled or Message.deleted_at.is_(None), not_hidden(Message.id, member.user_id),
         )
@@ -271,10 +272,7 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
         anchor = db.scalar(anchor_query)
         if anchor is None:
             raise HTTPException(status_code=404, detail="Message not found")
-        query = query.where(or_(
-            Message.created_at < anchor.created_at,
-            (Message.created_at == anchor.created_at) & (Message.id < anchor.id),
-        ))
+        query = query.where(tuple_(Message.created_at, Message.id) < (anchor.created_at, anchor.id))
     return db.execute(query).all()
 
 

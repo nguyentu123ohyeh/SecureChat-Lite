@@ -120,7 +120,7 @@ class ChatHub:
                     query = query.where(Message.edited_at.is_(None))
             if event['type'] == 'pin.notification':
                 preference = db.get(ConversationPreference, (user_id, conversation_id))
-                if (preference and preference.muted) or not db.get(PinnedMessage, UUID(identifier)):
+                if (preference and preference.notifications_muted) or not db.get(PinnedMessage, UUID(identifier)):
                     return False
                 query = query.where(Message.deleted_at.is_(None), not_hidden(Message.id, user_id))
             return db.scalar(query) is not None

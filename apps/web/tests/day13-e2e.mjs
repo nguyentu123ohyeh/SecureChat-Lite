@@ -381,6 +381,57 @@ try {
     assert.equal(await editor(b).inputValue(), 'Bản nháp Day 17')
     console.log('PASS Day 17 multiline input, composition guard and private draft across conversation switches.')
   }
+  if (fixture.day18) {
+    stage = 'Day 18 touch scroll and native context menu arbitration'
+    const bubble = timeline(b).locator('.message').filter({ hasText: 'Tin ghim hai' }).first()
+    await bubble.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 11, isPrimary: true, clientX: 30, clientY: 40 })
+    await bubble.dispatchEvent('pointermove', { pointerType: 'touch', pointerId: 11, clientX: 30, clientY: 65 })
+    await bubble.evaluate(node => node.dispatchEvent(new PointerEvent('contextmenu', {
+      pointerType: 'touch', button: 2, bubbles: true, cancelable: true,
+    })))
+    await b.waitForTimeout(580)
+    assert.equal(await b.getByRole('dialog').count(), 0)
+    await menu(b, 'Tin ghim hai', 'Trả lời')
+    await button(b, 'Bỏ thao tác tin nhắn').click()
+
+    stage = 'Day 18 mute from group info'
+    await b.locator('summary[aria-label="Thông tin nhóm"]').click()
+    const options = b.getByRole('combobox', { name: 'Thông báo hội thoại' })
+    await options.selectOption('8')
+    await b.waitForFunction(() => [...document.querySelectorAll('select')].some(field => field.value === 'timed'))
+    await button(b, 'Đóng thông tin nhóm').click()
+
+    stage = 'Day 18 encrypted draft reload'
+    const draft = 'Bản nháp mã hóa Day 18'
+    await editor(b).fill(draft)
+    await b.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v1:')))
+    assert.ok(await b.evaluate(text => Object.keys(localStorage).filter(k => k.startsWith('securechat-draft:v1:'))
+      .every(k => !localStorage.getItem(k).includes(text)), draft))
+    await b.reload()
+    await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text, draft)
+    await editor(b).clear()
+
+    stage = 'Day 18 committed send recovery does not duplicate'
+    const pending = 'Tin Day 18 đã gửi nhưng trình duyệt mất phản hồi'
+    const path = /\/api\/conversations\/[^/]+\/messages$/
+    const lostResponse = async route => {
+      if (route.request().method() !== 'POST') { await route.continue(); return }
+      const saved = await route.fetch()
+      assert.equal(saved.status(), 201)
+      await route.abort()
+    }
+    await b.route(path, lostResponse)
+    await send(b, pending)
+    await button(b, 'Gửi lại').waitFor({ timeout })
+    await b.unroute(path, lostResponse)
+    await b.reload()
+    await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text, pending)
+    await button(b, 'Gửi tin nhắn').click()
+    await b.waitForFunction(() => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === '')
+    await see(b, pending)
+    assert.equal(await timeline(b).getByText(pending, { exact: true }).count(), 1)
+    console.log('PASS Day 18 touch arbitration, group mute duration, encrypted draft and idempotent recovery.')
+  }
   if (fixture.profiles) {
     stage = 'browser restart without restore'
     await verifyRestart(false)

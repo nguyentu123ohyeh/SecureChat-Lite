@@ -1,10 +1,11 @@
 import { Info } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
 
 export const presenceLabels = { online: 'Đang hoạt động', away: 'Vắng mặt', offline: 'Ngoại tuyến' }
 
-export function ConversationInfo({ conversation }: { conversation?: Conversation }) {
+export function ConversationInfo({ conversation, options }: { conversation?: Conversation; options?: ReactNode }) {
   const label = 'Thông tin hội thoại'
 
   if (!conversation) {
@@ -29,6 +30,7 @@ export function ConversationInfo({ conversation }: { conversation?: Conversation
             {!group && conversation.presence && <p>{presenceLabels[conversation.presence]}</p>}
           </div>
         </div>
+        {options}
       </section>
     </details>
   )

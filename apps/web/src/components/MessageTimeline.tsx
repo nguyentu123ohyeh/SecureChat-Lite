@@ -53,6 +53,7 @@ export function MessageTimeline({
   const [menuId, setMenuId] = useState<string>()
   const [recalling, setRecalling] = useState(false)
   const hold = useRef<{ id: number; pointer: number; x: number; y: number }>(null)
+  const recentTouch = useRef<{ message: string; at: number }>(null)
   const menu = messages.find(message => message.id === menuId)
   const pinIds = new Set(pinnedMessages?.map(message => message.id))
 
@@ -64,6 +65,7 @@ export function MessageTimeline({
   useEffect(() => () => window.clearTimeout(hold.current?.id), [])
 
   function openMenu(id: string) {
+    if (menuId === id) return
     if (document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea')) {
       document.activeElement.blur()
     }
@@ -187,16 +189,28 @@ export function MessageTimeline({
               {message.id === unreadId && <div className="unread-divider">Tin nhắn chưa đọc</div>}
               {message.system ? <div className="system-activity">{message.text} <MessageTime sentAt={message.sentAt} /></div> :
               <div className={own ? 'message message-own' : 'message'}
-                onContextMenu={event => { if (onAction && !message.recalled) { event.preventDefault(); cancelHold(); openMenu(message.id) } }}
+                onContextMenu={event => {
+                  if (!onAction || message.recalled) return
+                  event.preventDefault()
+                  const touch = recentTouch.current
+                  const native = event.nativeEvent as PointerEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }
+                  if (native.pointerType === 'touch' || native.sourceCapabilities?.firesTouchEvents
+                    || (touch?.message === message.id && performance.now() - touch.at < 1500
+                      && (!native.pointerType || matchMedia('(hover: none)').matches))) return
+                  cancelHold()
+                  openMenu(message.id)
+                }}
                 onPointerDown={event => {
                   if (!onAction || message.recalled || event.pointerType !== 'touch' || !event.isPrimary
-                    || (event.target as Element).closest('button')) return
+                    || (event.target as Element).closest('button, a, input, video, audio')) return
                   cancelHold()
+                  recentTouch.current = { message: message.id, at: performance.now() }
                   hold.current = {
                     id: window.setTimeout(() => { hold.current = null; openMenu(message.id) }, 520),
                     pointer: event.pointerId, x: event.clientX, y: event.clientY,
                   }
                 }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+                onDragStart={cancelHold}
                 onPointerMove={event => {
                   const touch = hold.current
                   if (touch?.pointer === event.pointerId && Math.hypot(touch.x - event.clientX, touch.y - event.clientY) > 9) cancelHold()

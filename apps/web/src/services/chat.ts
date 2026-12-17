@@ -49,7 +49,7 @@ type GroupEvent = 'group.created' | 'group.updated' | 'group.member_added'
 export type ChatEvent =
   | { type: 'message.new' | 'message.updated'; conversation_id: string; message: ServerMessage }
   | { type: 'message.changed'; conversation_id: string; message_id: string }
-  | { type: 'conversation.updated' | 'pins.changed' | 'pin.notification' | 'preferences.changed' | 'receipts.changed'; conversation_id: string }
+  | { type: 'conversation.updated' | 'pins.changed' | 'pin.notification' | 'preferences.changed' | 'presence.changed' | 'receipts.changed'; conversation_id: string }
   | { type: 'typing.start' | 'typing.stop'; conversation_id: string; user_id: string; display_name?: string }
   | { type: GroupEvent; conversation_id: string }
   | { type: 'conversations.invalidated' }
@@ -128,6 +128,7 @@ export async function searchMessages(id: string | undefined, fields: SearchFilte
 export interface ConversationPreference {
   pinned_at: string | null
   muted: boolean
+  muted_until?: string | null
   archived: boolean
   unread: boolean
   share_presence: boolean
@@ -137,7 +138,15 @@ export async function getPreferences(signal: AbortSignal) {
   return await (await request('conversations/preferences', { signal })).json() as Record<string, ConversationPreference>
 }
 
-export async function setPreference(id: string, fields: Partial<Record<'pinned' | 'muted' | 'archived' | 'unread' | 'share_presence', boolean>>) {
+export type PreferenceChange = Partial<Record<'pinned' | 'muted' | 'archived' | 'unread' | 'share_presence', boolean>> & {
+  mute_hours?: 1 | 8 | 24
+}
+
+export function isMuted(preference?: ConversationPreference) {
+  return Boolean(preference?.muted && (!preference.muted_until || Date.parse(preference.muted_until) > Date.now()))
+}
+
+export async function setPreference(id: string, fields: PreferenceChange) {
   return await (await request(`conversations/${id}/preferences`, { ...json(fields), method: 'PATCH' })).json() as ConversationPreference
 }
 
