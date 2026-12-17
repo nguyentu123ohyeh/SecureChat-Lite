@@ -218,12 +218,17 @@ try {
     assert.equal(result.manifest.display, 'standalone')
     assert.ok(result.manifest.icons.some(icon => icon.purpose === 'maskable'))
     assert.ok(result.keys.includes('/offline.html'))
-    assert.ok(result.keys.every(key => key === '/offline.html' || /^\/assets\/[^/]+\.(js|css)$/.test(key)))
+    const allowedShell = fixture.day18 ? ['/offline.html', '/offline-reconnect.js'] : ['/offline.html']
+    if (fixture.day18) assert.ok(result.keys.includes('/offline-reconnect.js'))
+    assert.ok(result.keys.every(key => allowedShell.includes(key) || /^\/assets\/[^/]+\.(js|css)$/.test(key)))
     const isolated = await desktop.newPage()
     await desktop.setOffline(true)
     await isolated.goto(fixture.url)
     await isolated.getByRole('heading', { name: 'Mất kết nối mạng' }).waitFor({ timeout })
     await desktop.setOffline(false)
+    if (fixture.day18) {
+      await isolated.getByRole('heading', { name: 'Hội thoại', exact: true }).waitFor({ timeout })
+    }
     await isolated.close()
     console.log('PASS Day 14 responsive layout, search, clipboard, recall marker, manifest, static cache and offline navigation.')
   }
