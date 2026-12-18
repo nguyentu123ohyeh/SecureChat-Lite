@@ -7,7 +7,7 @@ Ngày 17/12/2026 (UTC+7). [Staging](https://151.246.214.55/) trả release `6936
 | Phạm vi | Trạng thái | Kết quả |
 | --- | --- | --- |
 | Kết quả Day 18 | PASS | 191/191 backend, 23/23 thủ công theo xác nhận người dùng, gồm badge 18-16. |
-| E2EE | FAIL | AES-GCM và TLS/WSS có trong thiết kế. Backend có quyền giải mã tin nhắn và tài liệu. |
+| E2EE | FAIL | Backend có quyền giải mã tin nhắn và tài liệu dùng XChaCha20-Poly1305. Bản nháp dùng AES-GCM với khóa gắn phiên. [Đánh giá và lộ trình E2EE](E2EE_ARCHITECTURE_REVIEW.md). |
 | Kiểm soát bảo mật | PASS có phạm vi | Hồi quy ACL, origin, khóa/thu hồi và mã hóa. Kiểm lại HTTPS/WSS, tài khoản, lịch sử, tệp và bảo vệ hạ tầng trên staging. |
 | Dependency | FAIL hiện trạng. PASS candidate cách ly | OSV gắn advisory với pip `25.1.1`. pip `26.3.1` và wheel lock đã cài offline có kiểm checksum trên Ubuntu trong venv cách ly, `pip check` đạt. |
 | Tải cách ly | PASS 10/25/50. FAIL 100 | 100 có lỗi SQLite khóa ghi và HTTP 500. Không suy ra sức chứa VPS từ Windows. |
@@ -29,6 +29,23 @@ Các ca staging chỉ đọc hoặc đi qua quy trình synthetic đã được c
 5. Kiểm tra reboot staging khi có khung bảo trì được phê duyệt. Giữ release hiện tại và quyết định **NO-GO production** đến khi đủ bằng chứng nghiệm thu.
 
 [Bằng chứng soak đã lọc để lưu trong Git](evidence/day19/soak-partial.json). Log gốc và tệp SHA-256 lưu trên máy Windows ở `.verification/day19/soak-stopped-20261217-1743/`. Hồ sơ Git chứa mốc kiểm thử và số liệu đo. Nhật ký thô, traceback và dữ liệu thử vẫn lưu cục bộ.
+
+## Cập nhật 18/12/2026 (UTC+7)
+
+Checkpoint `617dab31d51618fe580ea0da0ba5dfd7149dc099` trùng `origin/main` khi tiếp tục. Các ca Day 18 đã nghiệm thu giữ nguyên. Staging tiếp tục chạy `6936e6e` với schema `0011_notification_controls`.
+
+| Hạng mục | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| Soak mới | RUNNING | Lượt riêng 7.200 giây, 50 người dùng tổng hợp trên Windows loopback. Giữ nguyên và không cộng thời gian từ lượt INCOMPLETE ngày 17/12. |
+| Tải SQLite | FAIL trên bản hiện tại. PASS hai lượt lab ngắn | Đối chứng 100 gặp HTTP 500 do khóa ghi. WAL đơn lẻ vẫn gặp timeout. WAL, hàng đợi gửi và `NullPool` hoàn thành các mức 10/25/50/100 trong hai biến thể lab. Giữ staging nguyên bản. [Báo cáo SQLite](DAY19_SQLITE_AND_PERFORMANCE.md). |
+| Hiệu suất | FAIL mục tiêu duy trì. PASS tối ưu truy vấn trong lab | Lượt chẩn đoán mới p95 167,6 ms. Hai lượt trước 306,8 và 193,7 ms. Candidate gom preview reply giảm từ 87 còn 8 câu SQL/trang trong fixture, qua 193 ca backend. |
+| E2EE | FAIL hiện trạng, NOT TESTED đề án | Backend giải mã được tin và tệp. Đề án MLS và migration bảo toàn dữ liệu đã được ghi. [Đánh giá E2EE](E2EE_ARCHITECTURE_REVIEW.md). |
+| VPS và restore | PASS trong phạm vi đo | SSH xác thực, HTTPS/WSS, NGINX, ClamAV PONG, UFW, backend loopback và timer hoạt động. Restore bản backup tự động 814 ms, 29 tài khoản, 497 tin, 66 tệp, toàn vẹn SQL và hash đạt. |
+| Khởi động tự động và reboot | PASS cấu hình, BLOCKED reboot | Service `enabled`, đang chạy, chính sách `Restart=on-failure`. Mốc boot VPS trước mốc khởi chạy release hiện tại. Chưa có phê duyệt khung bảo trì cụ thể. |
+| Bàn giao | PASS tài liệu | Cập nhật hướng dẫn quản trị, phục hồi và triển khai. Checklist Word chỉ giữ ca có người xác minh. Hướng dẫn người dùng tiếp tục áp dụng cho giao diện staging hiện tại. |
+| Hồi quy candidate | PASS trong lab | Backend 193/193. Chrome viewport PC và mobile qua các ca liên quan, gồm auth, reply, chat nhóm, offline/reconnect, nháp mã hóa và gửi idempotent. Trình duyệt bật khôi phục phiên vẫn có thể giữ phiên, phù hợp giới hạn đã ghi nhận. |
+
+**NO-GO production.** Chưa đủ bằng chứng cho tải mục tiêu trên máy tương đương VPS, p95 ổn định, chính sách E2EE, công cụ cài đặt tại đích, cảnh báo và diễn tập phục hồi ngoài VPS. Không reboot hoặc triển khai production trong đợt này.
 
 ## Hồ sơ bàn giao
 

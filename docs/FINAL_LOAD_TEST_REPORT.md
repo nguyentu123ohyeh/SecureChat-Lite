@@ -42,3 +42,5 @@ Chrome Windows headless, viewport 390×844, cùng nhóm tổng hợp và phép �
 | Day 19 lượt 2 | 135,2 / 193,7 / 319,6 ms | 112,9 / 163,0 / 300,6 ms | 7,6 / 18,2 / 18,6 ms |
 
 **FAIL duy trì p95 dưới 179 ms trong cả hai lượt Day 19.** Request lịch sử chiếm phần lớn độ trễ ở p95. Kết quả gồm mạng, proxy và backend. Ở lượt 1, một mẫu có thêm độ trễ sau khi nhận lịch sử, thể hiện ở p99 140,9 ms. Chưa tách riêng nguyên nhân trên VPS. Với n=20, p99 dùng mẫu cực đại. Bằng chứng `.verification/day19/perf-p99.log`, `perf-p99-second.log` và `load-final.log`.
+
+Ngày 18/12 đã đo lại bản đối chứng, chạy các biến thể tối ưu với đủ 10/25/50/100 phiên và đo phân rã độ trễ staging. Xem [báo cáo SQLite và hiệu suất](DAY19_SQLITE_AND_PERFORMANCE.md). Lượt soak 50 người dùng mới chạy với bản đối chứng trong môi trường cách ly riêng.

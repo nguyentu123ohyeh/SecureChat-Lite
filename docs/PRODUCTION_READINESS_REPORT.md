@@ -17,6 +17,8 @@
 
 VPS hiện có 4 vCPU, 3.909 MiB RAM và 42 GiB trống tại lượt đo. Một Uvicorn worker và SQLite là cấu hình đã xác minh. Kết quả tải Windows loopback không xác lập sức chứa của VPS hoặc SLA.
 
+Ngày 18/12, candidate SQLite kết hợp đạt 100 phiên trong hai lượt ngắn ở lab, với độ trễ lịch sử p95 khoảng 1,45–1,88 giây. Staging chưa dùng candidate. Một lượt chẩn đoán staging p95 167,6 ms, hai lượt trước vẫn vượt ngưỡng. Chính sách E2EE, năng lực trên máy tương đương VPS, và nghiệm thu hạ tầng còn mở. [Kết quả phân tích và thử nghiệm](DAY19_SQLITE_AND_PERFORMANCE.md) · [Đề án E2EE](E2EE_ARCHITECTURE_REVIEW.md).
+
 Gói candidate tại `.verification/day19/production/securechat-day19-candidate.zip`, SHA-256 `869e75cb758fd9d8b6c894209279eb60151793df9a438c2454fc1f50d5c6520a`. Tạo từ bộ ứng dụng bất biến bằng `scripts/package_day19_production.py`. Gói chỉ có mã ứng dụng, migration, phụ thuộc khai báo và frontend. Gói đã qua smoke local và Linux cách ly với cấu hình production, health đạt, API docs tắt và cơ sở dữ liệu trống. Bằng chứng `production-candidate-check.log` và `linux-toolchain.log`. Đây là artifact chuẩn bị cho review.
 
 [Rà soát bảo mật](FINAL_SECURITY_AUDIT.md) · [Kiểm thử tải](FINAL_LOAD_TEST_REPORT.md) · [Hướng dẫn triển khai](PRODUCTION_DEPLOYMENT_GUIDE.md) · [Phục hồi](DISASTER_RECOVERY_GUIDE.md).

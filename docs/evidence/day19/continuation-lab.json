@@ -1,0 +1,1545 @@
+{
+  "date": "2026-12-18",
+  "timezone": "UTC+07:00",
+  "baseline": "617dab31d51618fe580ea0da0ba5dfd7149dc099",
+  "load_experiments": {
+    "load-control-30": {
+      "observation": "DELETE and default busy timeout; HTTP 500 at 100",
+      "sqlite_lock_error_pattern_count": 26,
+      "samples": [
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 35.68,
+              "p95_ms": 88.57,
+              "p99_ms": 88.57
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 66.93,
+              "p95_ms": 114.6,
+              "p99_ms": 114.98
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 136.26,
+              "p95_ms": 151.81,
+              "p99_ms": 151.81
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 103.28,
+              "p95_ms": 160.47,
+              "p99_ms": 160.47
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 132.28,
+              "p95_ms": 153.12,
+              "p99_ms": 153.12
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 27.25,
+              "p95_ms": 27.25,
+              "p99_ms": 27.25
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 117.92,
+              "p95_ms": 353.96,
+              "p99_ms": 353.96
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 137.7,
+              "p95_ms": 371.75,
+              "p99_ms": 377.55
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 269.3,
+              "p95_ms": 367.95,
+              "p99_ms": 368.85
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 99.14,
+              "p95_ms": 154.59,
+              "p99_ms": 154.59
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 52.17,
+              "p95_ms": 96.57,
+              "p99_ms": 96.57
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 52.22,
+              "p95_ms": 52.22,
+              "p99_ms": 52.22
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 281.67,
+              "p95_ms": 761.97,
+              "p99_ms": 806.72
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 307.65,
+              "p95_ms": 806.36,
+              "p99_ms": 830.63
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 487.38,
+              "p95_ms": 707.99,
+              "p99_ms": 715.93
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 88.88,
+              "p95_ms": 156.77,
+              "p99_ms": 156.77
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 69.82,
+              "p95_ms": 84.59,
+              "p99_ms": 84.59
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 128.43,
+              "p95_ms": 128.43,
+              "p99_ms": 128.43
+            }
+          },
+          "result": "PASS"
+        }
+      ],
+      "stdout_sha256": "1832595ac7586e48b53cac240e7ff3955d2f43ca3b9f1cfe960b52a4372523c3",
+      "stderr_sha256": "fac73dd09928dfe059b6b9618b32fe9ee892c41febb11ed83f8a83e12420de91"
+    },
+    "load-wal15": {
+      "observation": "WAL and 15 s timeout with default HTTP keepalive; HTTP ReadError at 100",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 37.3,
+              "p95_ms": 82.15,
+              "p99_ms": 82.15
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 70.14,
+              "p95_ms": 108.53,
+              "p99_ms": 112.74
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 145.56,
+              "p95_ms": 168.56,
+              "p99_ms": 168.56
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 118.45,
+              "p95_ms": 188.79,
+              "p99_ms": 188.79
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 68.98,
+              "p95_ms": 79.92,
+              "p99_ms": 79.92
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 28.21,
+              "p95_ms": 28.21,
+              "p99_ms": 28.21
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 101.64,
+              "p95_ms": 333.86,
+              "p99_ms": 333.86
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 135.08,
+              "p95_ms": 351.86,
+              "p99_ms": 361.61
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 254.47,
+              "p95_ms": 332.28,
+              "p99_ms": 334.97
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 100.02,
+              "p95_ms": 129.36,
+              "p99_ms": 129.36
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 73.21,
+              "p95_ms": 89.57,
+              "p99_ms": 89.57
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 70.35,
+              "p95_ms": 70.35,
+              "p99_ms": 70.35
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 261.54,
+              "p95_ms": 732.19,
+              "p99_ms": 806.07
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 300.23,
+              "p95_ms": 764.42,
+              "p99_ms": 822.06
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 481.95,
+              "p95_ms": 686.06,
+              "p99_ms": 694.03
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 88.02,
+              "p95_ms": 134.17,
+              "p99_ms": 134.17
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 63.11,
+              "p95_ms": 80.76,
+              "p99_ms": 80.76
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 103.26,
+              "p95_ms": 103.26,
+              "p99_ms": 103.26
+            }
+          },
+          "result": "PASS"
+        }
+      ],
+      "stdout_sha256": "629912285476336d4a56e67ef2b562d07d2b6c6a4d03c847ff184022724c9885",
+      "stderr_sha256": "fb50c07d47e54787e5d33bff7094f386cf5a3d58ed265ac54563f19f5b92d30d"
+    },
+    "load-wal15-30": {
+      "observation": "WAL and 15 s timeout; realtime delivery timeout at 100",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 43.7,
+              "p95_ms": 92.35,
+              "p99_ms": 92.35
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 81.16,
+              "p95_ms": 123.3,
+              "p99_ms": 123.42
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 149.05,
+              "p95_ms": 169.28,
+              "p99_ms": 169.28
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 111.63,
+              "p95_ms": 160.88,
+              "p99_ms": 160.88
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 100.66,
+              "p95_ms": 115.29,
+              "p99_ms": 115.29
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 27.99,
+              "p95_ms": 27.99,
+              "p99_ms": 27.99
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 119.25,
+              "p95_ms": 291.0,
+              "p99_ms": 291.0
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 156.63,
+              "p95_ms": 311.66,
+              "p99_ms": 312.58
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 315.04,
+              "p95_ms": 424.7,
+              "p99_ms": 425.63
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 113.13,
+              "p95_ms": 155.66,
+              "p99_ms": 155.66
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 95.9,
+              "p95_ms": 99.55,
+              "p99_ms": 99.55
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 66.46,
+              "p95_ms": 66.46,
+              "p99_ms": 66.46
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 261.52,
+              "p95_ms": 698.68,
+              "p99_ms": 710.71
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 300.63,
+              "p95_ms": 717.85,
+              "p99_ms": 735.72
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 563.15,
+              "p95_ms": 781.66,
+              "p99_ms": 824.89
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 115.81,
+              "p95_ms": 157.2,
+              "p99_ms": 157.2
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 66.62,
+              "p95_ms": 84.73,
+              "p99_ms": 84.73
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 134.67,
+              "p95_ms": 134.67,
+              "p99_ms": 134.67
+            }
+          },
+          "result": "PASS"
+        }
+      ],
+      "stdout_sha256": "4e91c42c17164beb0a8d3d1f7017c8b4908897307d92a5e54a1bd442d690be67",
+      "stderr_sha256": "dd57f200f9484936f464a231b6e8b9291ae62f7167acb51c6cfc49955639e2d7"
+    },
+    "load-wal15-diagnostic": {
+      "observation": "WAL diagnostic; realtime delivery timeout at 100 with sockets open",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 10
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 10
+        },
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 46.47,
+              "p95_ms": 96.25,
+              "p99_ms": 96.25
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 84.47,
+              "p95_ms": 158.4,
+              "p99_ms": 160.17
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 132.17,
+              "p95_ms": 147.08,
+              "p99_ms": 147.08
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 118.19,
+              "p95_ms": 152.58,
+              "p99_ms": 152.58
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 64.66,
+              "p95_ms": 75.96,
+              "p99_ms": 75.96
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 26.54,
+              "p95_ms": 26.54,
+              "p99_ms": 26.54
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 25
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 25
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 103.89,
+              "p95_ms": 275.05,
+              "p99_ms": 275.05
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 141.39,
+              "p95_ms": 295.14,
+              "p99_ms": 296.6
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 258.87,
+              "p95_ms": 337.72,
+              "p99_ms": 344.46
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 101.61,
+              "p95_ms": 152.9,
+              "p99_ms": 152.9
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 50.92,
+              "p95_ms": 55.63,
+              "p99_ms": 55.63
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 63.81,
+              "p95_ms": 63.81,
+              "p99_ms": 63.81
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 50
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 50
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 215.13,
+              "p95_ms": 679.77,
+              "p99_ms": 695.43
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 257.08,
+              "p95_ms": 699.2,
+              "p99_ms": 710.83
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 464.12,
+              "p95_ms": 651.29,
+              "p99_ms": 660.08
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 98.57,
+              "p95_ms": 123.31,
+              "p99_ms": 123.31
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 58.94,
+              "p95_ms": 77.91,
+              "p99_ms": 77.91
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 98.15,
+              "p95_ms": 98.15,
+              "p99_ms": 98.15
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 100
+        },
+        {
+          "phase": "receive_timeout",
+          "turn": 1,
+          "missing_count": 2,
+          "readers_done": [
+            false,
+            false
+          ],
+          "socket_states": [
+            "OPEN",
+            "OPEN"
+          ]
+        }
+      ],
+      "stdout_sha256": "5e6ed490c9ef40ac769763415c18f3921b3510f55eb7f4085d8f53045003a9a6",
+      "stderr_sha256": "18f7a5298b2d56b469437dd89d720f3e6b14b57b02ac264622ace7d174fa1326"
+    },
+    "load-wal15-100-trace": {
+      "observation": "WAL direct 100; realtime delivery timeout",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 100
+        },
+        {
+          "phase": "receive_timeout",
+          "turn": 1,
+          "missing_count": 5,
+          "readers_done": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "socket_states": [
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN"
+          ]
+        },
+        {
+          "phase": "receive_timeout",
+          "turn": 1,
+          "missing_count": 5,
+          "readers_done": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "socket_states": [
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN"
+          ]
+        },
+        {
+          "phase": "receive_timeout",
+          "turn": 1,
+          "missing_count": 2,
+          "readers_done": [
+            false,
+            false
+          ],
+          "socket_states": [
+            "OPEN",
+            "OPEN"
+          ]
+        },
+        {
+          "phase": "receive_timeout",
+          "turn": 1,
+          "missing_count": 5,
+          "readers_done": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "socket_states": [
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN",
+            "OPEN"
+          ]
+        }
+      ],
+      "stdout_sha256": "104da32a42bce705a0721d22e895f38c10b91c3d9cbb9c8a13325045e7f14366",
+      "stderr_sha256": "18f7a5298b2d56b469437dd89d720f3e6b14b57b02ac264622ace7d174fa1326"
+    },
+    "load-admission": {
+      "observation": "WAL and asynchronous send admission; history ReadTimeout at 100",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 10
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 10
+        },
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 28.47,
+              "p95_ms": 60.39,
+              "p99_ms": 60.39
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 59.22,
+              "p95_ms": 101.7,
+              "p99_ms": 102.11
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 126.6,
+              "p95_ms": 135.41,
+              "p99_ms": 135.41
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 77.49,
+              "p95_ms": 113.66,
+              "p99_ms": 113.66
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 76.75,
+              "p95_ms": 89.85,
+              "p99_ms": 89.85
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 21.0,
+              "p95_ms": 21.0,
+              "p99_ms": 21.0
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 25
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 25
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 78.87,
+              "p95_ms": 165.75,
+              "p99_ms": 165.75
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 112.95,
+              "p95_ms": 193.85,
+              "p99_ms": 203.7
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 249.83,
+              "p95_ms": 330.58,
+              "p99_ms": 331.39
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 85.48,
+              "p95_ms": 138.33,
+              "p99_ms": 138.33
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 54.95,
+              "p95_ms": 60.79,
+              "p99_ms": 60.79
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 50.77,
+              "p95_ms": 50.77,
+              "p99_ms": 50.77
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 50
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 50
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 181.71,
+              "p95_ms": 361.31,
+              "p99_ms": 367.38
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 223.66,
+              "p95_ms": 388.59,
+              "p99_ms": 406.55
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 459.11,
+              "p95_ms": 692.11,
+              "p99_ms": 713.73
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 82.6,
+              "p95_ms": 124.18,
+              "p99_ms": 124.18
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 63.72,
+              "p95_ms": 74.24,
+              "p99_ms": 74.24
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 100.91,
+              "p95_ms": 100.91,
+              "p99_ms": 100.91
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 100
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 100
+        }
+      ],
+      "stdout_sha256": "978527b5e228a9d88494816cb6a0a5590e324021e8448e1cd571c3d1929ae88a",
+      "stderr_sha256": "57d9378b09adb80777ac85cb06da7065505b9158fa0a5a4313c7a513aa233a65"
+    },
+    "load-nullpool": {
+      "observation": "WAL, asynchronous send admission and NullPool; all four tiers passed",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 10
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 10
+        },
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 39.24,
+              "p95_ms": 82.14,
+              "p99_ms": 82.14
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 76.15,
+              "p95_ms": 113.31,
+              "p99_ms": 114.02
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 127.15,
+              "p95_ms": 134.3,
+              "p99_ms": 134.3
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 114.97,
+              "p95_ms": 148.39,
+              "p99_ms": 148.39
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 49.71,
+              "p95_ms": 62.29,
+              "p99_ms": 62.29
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 30.94,
+              "p95_ms": 30.94,
+              "p99_ms": 30.94
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 25
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 25
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 106.03,
+              "p95_ms": 200.94,
+              "p99_ms": 200.94
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 145.4,
+              "p95_ms": 237.01,
+              "p99_ms": 242.8
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 313.29,
+              "p95_ms": 347.89,
+              "p99_ms": 348.88
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 101.49,
+              "p95_ms": 104.45,
+              "p99_ms": 104.45
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 91.06,
+              "p95_ms": 94.14,
+              "p99_ms": 94.14
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 61.12,
+              "p95_ms": 61.12,
+              "p99_ms": 61.12
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 50
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 50
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 214.61,
+              "p95_ms": 418.83,
+              "p99_ms": 420.06
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 266.07,
+              "p95_ms": 456.69,
+              "p99_ms": 459.85
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 674.54,
+              "p95_ms": 725.29,
+              "p99_ms": 730.78
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 104.05,
+              "p95_ms": 114.6,
+              "p99_ms": 114.6
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 85.38,
+              "p95_ms": 87.57,
+              "p99_ms": 87.57
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 125.27,
+              "p95_ms": 125.27,
+              "p99_ms": 125.27
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 100
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 100
+        },
+        {
+          "phase": "tier",
+          "users": 100,
+          "rooms": 20,
+          "stats": {
+            "send": {
+              "n": 60,
+              "p50_ms": 505.73,
+              "p95_ms": 884.66,
+              "p99_ms": 953.69
+            },
+            "receive": {
+              "n": 240,
+              "p50_ms": 544.92,
+              "p95_ms": 925.57,
+              "p99_ms": 986.64
+            },
+            "history": {
+              "n": 100,
+              "p50_ms": 1234.57,
+              "p95_ms": 1453.94,
+              "p99_ms": 1461.75
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 103.4,
+              "p95_ms": 130.19,
+              "p99_ms": 130.19
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 72.92,
+              "p95_ms": 87.32,
+              "p99_ms": 87.32
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 243.35,
+              "p95_ms": 243.35,
+              "p99_ms": 243.35
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "database",
+          "bytes": 1097728,
+          "messages": 1323,
+          "result": "PASS"
+        }
+      ],
+      "stdout_sha256": "37a92033d8dabe7c7cb57099f76674e03099d1cfc6583d6926282ec9974c22ea",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "load-sync-history": {
+      "observation": "WAL and send admission with single sync history handler; history ReadTimeout at 50",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 10
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 10
+        },
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 42.85,
+              "p95_ms": 88.87,
+              "p99_ms": 88.87
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 82.66,
+              "p95_ms": 132.98,
+              "p99_ms": 133.16
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 123.1,
+              "p95_ms": 153.07,
+              "p99_ms": 153.07
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 96.68,
+              "p95_ms": 141.28,
+              "p99_ms": 141.28
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 81.72,
+              "p95_ms": 120.96,
+              "p99_ms": 120.96
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 24.13,
+              "p95_ms": 24.13,
+              "p99_ms": 24.13
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 25
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 25
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 121.62,
+              "p95_ms": 279.21,
+              "p99_ms": 279.21
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 162.12,
+              "p95_ms": 348.03,
+              "p99_ms": 350.57
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 307.18,
+              "p95_ms": 395.77,
+              "p99_ms": 400.44
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 112.84,
+              "p95_ms": 156.78,
+              "p99_ms": 156.78
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 74.17,
+              "p95_ms": 98.13,
+              "p99_ms": 98.13
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 67.19,
+              "p95_ms": 67.19,
+              "p99_ms": 67.19
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 50
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 50
+        }
+      ],
+      "stdout_sha256": "2176ba2ff9be8f6c953ad00a981d447285bf3def00b9ecd6f65784c3db37a66d",
+      "stderr_sha256": "6fe3418bb382b5967923e4f9c9f21cbec9270b27cca24d7269dc30c19bb664ff"
+    },
+    "load-combined": {
+      "observation": "NullPool variant plus batched reply previews; all four tiers passed",
+      "sqlite_lock_error_pattern_count": 0,
+      "samples": [
+        {
+          "phase": "tier_started",
+          "users": 10
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 10
+        },
+        {
+          "phase": "tier",
+          "users": 10,
+          "rooms": 2,
+          "stats": {
+            "send": {
+              "n": 6,
+              "p50_ms": 38.72,
+              "p95_ms": 85.6,
+              "p99_ms": 85.6
+            },
+            "receive": {
+              "n": 24,
+              "p50_ms": 115.3,
+              "p95_ms": 136.19,
+              "p99_ms": 138.73
+            },
+            "history": {
+              "n": 10,
+              "p50_ms": 163.92,
+              "p95_ms": 185.75,
+              "p99_ms": 185.75
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 126.16,
+              "p95_ms": 202.72,
+              "p99_ms": 202.72
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 112.5,
+              "p95_ms": 117.24,
+              "p99_ms": 117.24
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 28.07,
+              "p95_ms": 28.07,
+              "p99_ms": 28.07
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 25
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 25
+        },
+        {
+          "phase": "tier",
+          "users": 25,
+          "rooms": 5,
+          "stats": {
+            "send": {
+              "n": 15,
+              "p50_ms": 116.6,
+              "p95_ms": 257.14,
+              "p99_ms": 257.14
+            },
+            "receive": {
+              "n": 60,
+              "p50_ms": 159.84,
+              "p95_ms": 307.28,
+              "p99_ms": 307.82
+            },
+            "history": {
+              "n": 25,
+              "p50_ms": 348.35,
+              "p95_ms": 396.7,
+              "p99_ms": 400.18
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 109.59,
+              "p95_ms": 152.9,
+              "p99_ms": 152.9
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 58.9,
+              "p95_ms": 65.29,
+              "p99_ms": 65.29
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 72.79,
+              "p95_ms": 72.79,
+              "p99_ms": 72.79
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 50
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 50
+        },
+        {
+          "phase": "tier",
+          "users": 50,
+          "rooms": 10,
+          "stats": {
+            "send": {
+              "n": 30,
+              "p50_ms": 287.71,
+              "p95_ms": 535.29,
+              "p99_ms": 559.16
+            },
+            "receive": {
+              "n": 120,
+              "p50_ms": 335.96,
+              "p95_ms": 596.59,
+              "p99_ms": 609.33
+            },
+            "history": {
+              "n": 50,
+              "p50_ms": 797.44,
+              "p95_ms": 889.04,
+              "p99_ms": 898.52
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 133.89,
+              "p95_ms": 168.72,
+              "p99_ms": 168.72
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 78.56,
+              "p95_ms": 97.98,
+              "p99_ms": 97.98
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 253.06,
+              "p95_ms": 253.06,
+              "p99_ms": 253.06
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "tier_started",
+          "users": 100
+        },
+        {
+          "phase": "tier_sends_verified",
+          "users": 100
+        },
+        {
+          "phase": "tier",
+          "users": 100,
+          "rooms": 20,
+          "stats": {
+            "send": {
+              "n": 60,
+              "p50_ms": 610.4,
+              "p95_ms": 1232.24,
+              "p99_ms": 1366.35
+            },
+            "receive": {
+              "n": 240,
+              "p50_ms": 655.29,
+              "p95_ms": 1300.02,
+              "p99_ms": 1425.08
+            },
+            "history": {
+              "n": 100,
+              "p50_ms": 1551.69,
+              "p95_ms": 1876.94,
+              "p99_ms": 1886.15
+            },
+            "upload": {
+              "n": 3,
+              "p50_ms": 99.81,
+              "p95_ms": 174.98,
+              "p99_ms": 174.98
+            },
+            "download": {
+              "n": 3,
+              "p50_ms": 118.21,
+              "p95_ms": 125.51,
+              "p99_ms": 125.51
+            },
+            "reconnect": {
+              "n": 1,
+              "p50_ms": 367.22,
+              "p95_ms": 367.22,
+              "p99_ms": 367.22
+            }
+          },
+          "result": "PASS"
+        },
+        {
+          "phase": "database",
+          "bytes": 1101824,
+          "messages": 1323,
+          "result": "PASS"
+        }
+      ],
+      "stdout_sha256": "65ec8abb5c8b171047a418c7f8d1944de084c95f92605df9c80fede7bea85fd3",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "stage_resource_timing": {
+    "ui": {
+      "n": 20,
+      "p50_ms": 144.2,
+      "p95_ms": 167.6,
+      "p99_ms": 238.8
+    },
+    "history": {
+      "n": 20,
+      "p50_ms": 128.5,
+      "p95_ms": 154.4,
+      "p99_ms": 224.7
+    },
+    "historyWait": {
+      "n": 20,
+      "p50_ms": 72.4,
+      "p95_ms": 109.2,
+      "p99_ms": 114.5
+    },
+    "historyBody": {
+      "n": 20,
+      "p50_ms": 0.3,
+      "p95_ms": 0.7,
+      "p99_ms": 0.8
+    },
+    "historySetup": {
+      "n": 20,
+      "p50_ms": 47.1,
+      "p95_ms": 93.6,
+      "p99_ms": 115.2
+    },
+    "afterHistory": {
+      "n": 20,
+      "p50_ms": 5.2,
+      "p95_ms": 16.1,
+      "p99_ms": 18.2
+    }
+  },
+  "history_fixture_control": [
+    {
+      "replies": false,
+      "samples": 60,
+      "sql_per_request": 7.0,
+      "p50_ms": 9.74,
+      "p95_ms": 12.59,
+      "p99_ms": 14.07
+    },
+    {
+      "replies": true,
+      "samples": 60,
+      "sql_per_request": 87.0,
+      "p50_ms": 100.79,
+      "p95_ms": 168.52,
+      "p99_ms": 195.88
+    }
+  ],
+  "history_fixture_candidate": [
+    {
+      "replies": false,
+      "samples": 60,
+      "sql_per_request": 7.0,
+      "p50_ms": 9.96,
+      "p95_ms": 14.52,
+      "p99_ms": 16.97
+    },
+    {
+      "replies": true,
+      "samples": 60,
+      "sql_per_request": 8.0,
+      "p50_ms": 15.73,
+      "p95_ms": 23.42,
+      "p99_ms": 81.8
+    }
+  ],
+  "history_backend_regression": {
+    "passed": 193,
+    "seconds": 113.93,
+    "log_sha256": "e2c3d12d95f1778953320b6f68d61653ba7e556f047a01f167ec572a642293a5"
+  },
+  "combined_backend_regression": {
+    "passed": 193,
+    "seconds": 158.37,
+    "log_sha256": "dc734289c9ef0f29aa104cf95142cbf1f402d1f3958b2f7f05c351fa89add2be"
+  },
+  "combined_recovery": [
+    {
+      "phase": "restart",
+      "readback_ms": 2832.78
+    },
+    {
+      "phase": "backup",
+      "elapsed_ms": 1064.59
+    },
+    {
+      "phase": "restore",
+      "readback_ms": 3933.69
+    },
+    {
+      "phase": "rollback",
+      "readback_ms": 4908.55
+    }
+  ],
+  "staging_tls": {
+    "tls": "TLSv1.3",
+    "certificate_expires_gmt": "Dec 22 03:27:47 2026 GMT",
+    "ip_san_validated": true
+  },
+  "staging_authenticated_wss_ping_pong": true,
+  "staging_restore": {
+    "snapshot": "snapshot-20261218T020000Z",
+    "milliseconds": 814,
+    "users": 29,
+    "messages": 497,
+    "attachments": 66,
+    "bytes": 82184556,
+    "sqlite_integrity": "PASS",
+    "release_unchanged": true
+  },
+  "staging_revision": "6936e6e502be504868878d41ff76d2ba9721d466"
+}

@@ -32,3 +32,6 @@ Gắn khóa backup qua systemd credential riêng cho unit backup/restore. Cấp 
 4. Cutover có backup ngay trước, dừng ghi theo khung đã duyệt, lưu bản config/symlink hiện hành, chuyển nguyên tử và tiến hành smoke. Đặt người trực và thời hạn quan sát. Với lỗi health, schema, ACL, mất dữ liệu hoặc vượt ngưỡng chất lượng, thực hiện [quy trình rollback](DISASTER_RECOVERY_GUIDE.md).
 
 [Đánh giá readiness](PRODUCTION_READINESS_REPORT.md) · [Quản trị](ADMIN_GUIDE.docx) · [Hướng dẫn người dùng](USER_GUIDE.docx).
+## Trạng thái tại Day 19 · 18/12/2026
+
+Quyết định hiện tại **NO-GO production**. Chờ chốt chính sách E2EE, ngưỡng tải và đo p95, công cụ cài đặt đã vá ở môi trường đích, cảnh báo đến người trực và diễn tập phục hồi trên máy thay thế. Các patch lab SQLite/lịch sử chỉ để tái lập thí nghiệm. Dùng cẩm nang phục hồi và checklist bàn giao cho các ca cần người xác minh.

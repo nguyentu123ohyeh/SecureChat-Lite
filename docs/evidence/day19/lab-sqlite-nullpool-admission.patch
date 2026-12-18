@@ -1,0 +1,47 @@
+--- a/apps/api/app/db/session.py
++++ b/apps/api/app/db/session.py
+@@ -6,0 +7 @@
++from sqlalchemy.pool import NullPool, SingletonThreadPool
+@@ -20 +21,14 @@
+-    engine = create_engine(url, connect_args={"check_same_thread": False}, hide_parameters=True)
++    file_database = bool(url.database and url.database != ":memory:")
++    engine = create_engine(url, poolclass=NullPool if file_database else SingletonThreadPool,
++                           connect_args={"check_same_thread": False, "timeout": 15.0}, hide_parameters=True)
++
++    if file_database:
++        @event.listens_for(engine, "first_connect")
++        def enable_wal(connection, _record):
++            cursor = connection.cursor()
++            try:
++                mode, = cursor.execute("PRAGMA journal_mode=WAL").fetchone()
++                if mode != "wal":
++                    raise RuntimeError("Could not enable SQLite WAL")
++            finally:
++                cursor.close()
+--- a/apps/api/app/api/chat.py
++++ b/apps/api/app/api/chat.py
+@@ -0,0 +1 @@
++from collections.abc import AsyncIterator
+@@ -4,0 +6,2 @@
++
++from starlette.concurrency import run_in_threadpool
+@@ -40,0 +44,12 @@
++
++
++async def require_message_writer(request: Request, db: Db) -> AsyncIterator[User]:
++    async with request.app.state.message_write_slot:
++        try:
++            yield await run_in_threadpool(require_chat_writer, request, db)
++        finally:
++            if db.in_transaction():
++                await run_in_threadpool(db.rollback)
++
++
++MessageWriter = Annotated[User, Depends(require_message_writer, scope="function")]
+@@ -83 +98 @@
+-    request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter,
++    request: Request, tasks: BackgroundTasks, db: Db, actor: MessageWriter,
+--- a/apps/api/app/main.py
++++ b/apps/api/app/main.py
+@@ -96,0 +97 @@
++        app.state.message_write_slot = asyncio.Lock()

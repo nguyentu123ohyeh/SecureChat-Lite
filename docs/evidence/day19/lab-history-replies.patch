@@ -1,0 +1,57 @@
+--- a/apps/api/app/services/chat.py
++++ b/apps/api/app/services/chat.py
+@@ -95,4 +95,3 @@
+-def visible_message(db: Session, member: ConversationMember, message_id: UUID,
+-                    *, include_recalled: bool = False) -> Message | None:
+-    return db.scalar(select(Message).join(Conversation, Conversation.id == Message.conversation_id).where(
+-        Message.id == message_id, Message.conversation_id == member.conversation_id,
++def visible_messages(query, member: ConversationMember, *, include_recalled: bool = False):
++    return query.join(Conversation, Conversation.id == Message.conversation_id).where(
++        Message.conversation_id == member.conversation_id,
+@@ -102,2 +101,7 @@
+-    ))
+-
++    )
++
++
++def visible_message(db: Session, member: ConversationMember, message_id: UUID,
++                    *, include_recalled: bool = False) -> Message | None:
++    query = select(Message).where(Message.id == message_id)
++    return db.scalar(visible_messages(query, member, include_recalled=include_recalled))
+@@ -132 +136 @@
+-                     *, metadata=None, member=None) -> MessageResponse:
++                     *, metadata=None, member=None, reply_previews=None) -> MessageResponse:
+@@ -139 +143,3 @@
+-    if message.reply_to_id:
++    if reply_previews is not None:
++        reply = reply_previews.get(message.reply_to_id)
++    elif message.reply_to_id:
+@@ -278,0 +285,18 @@
++def history_reply_previews(db: Session, member: ConversationMember, rows) -> dict[UUID, ReplyPreview]:
++    targets = {message.reply_to_id for message, _ in rows if message.reply_to_id and message.deleted_at is None}
++    if not targets:
++        return {}
++    query = (
++        select(Message.id, Message.conversation_id, Message.content, User)
++        .join(User, User.id == Message.sender_id)
++        .where(Message.id.in_(targets))
++    )
++    authorized = db.execute(visible_messages(query, member))
++    keys = db.info['data_keys']
++    return {
++        identifier: ReplyPreview(id=identifier, sender=Person.model_validate(sender),
++                                 content=open_message(keys, identifier, conversation, content)[:240])
++        for identifier, conversation, content, sender in authorized
++    }
++
++
+@@ -282 +306,3 @@
+-    info = message_metadata(db, [row[0].id for row in rows[:limit]], member.user_id)
++    page = rows[:limit]
++    info = message_metadata(db, [message.id for message, _ in page], member.user_id)
++    reply_previews = history_reply_previews(db, member, page)
+@@ -284,2 +310,2 @@
+-        items=[message_response(db, message, user, member.user_id, metadata=info[message.id], member=member)
+-               for message, user in reversed(rows[:limit])],
++        items=[message_response(db, message, user, member.user_id, metadata=info[message.id], reply_previews=reply_previews)
++               for message, user in reversed(page)],

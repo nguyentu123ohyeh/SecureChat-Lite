@@ -27,3 +27,6 @@ Ngày 17/12/2026 (UTC+7). Phạm vi là mã nguồn phát hành staging `6936e6e
 | Bản vá hệ điều hành | BLOCKED chốt bộ gói production | `apt-get -s upgrade` dùng chỉ mục hiện có báo gói đang chờ ở kênh cập nhật và bảo mật Ubuntu. Chưa áp dụng bản vá trong Day 19. Lập đợt duyệt bản vá và xác minh lại dịch vụ, kernel và phiên bản sau bảo trì. Bằng chứng `os-packages.log`. |
 
 Các mục Day 12 từng BLOCKED/NOT TESTED không tự động đổi trạng thái theo kết quả này. Hồ sơ đối chiếu [Day 12](DAY12_DEPLOYMENT_REPORT.md), [SC-01 đến SC-12](security/RESIDUAL_RISKS.md), [Day 18](DAY18_REPORT.md). Bằng chứng Day 19 tại `.verification/day19/` gồm `staging-smoke.log`, `tls-headers.log`, `vps-audit.log`, `vps-controls.log`, `vps-restore-fresh.log`, `osv.log`, `osv-detail.log` và `git-before.log`.
+## Rà soát kiến trúc ngày 18/12/2026
+
+Mã nguồn xác nhận tin nhắn dùng XChaCha20-Poly1305 và tệp dùng secretstream XChaCha20-Poly1305. AES-GCM áp dụng cho bản nháp client với khóa dẫn xuất từ phiên. Backend có thể giải mã nội dung ứng dụng. Kết luận E2EE giữ **FAIL**. Đề án MLS, quản lý thiết bị và khóa, migration legacy, Push, quét tệp và phục hồi nằm trong [đánh giá E2EE](E2EE_ARCHITECTURE_REVIEW.md). Chưa triển khai đề án.
