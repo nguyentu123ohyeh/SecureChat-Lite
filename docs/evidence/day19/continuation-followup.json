@@ -1,0 +1,214 @@
+{
+  "history_boundaries": {
+    "vps_backend_loopback": {
+      "n": 12,
+      "headers": {
+        "p50_ms": 6.71,
+        "p95_ms": 7.85,
+        "p99_ms": 7.85
+      },
+      "total": {
+        "p50_ms": 6.74,
+        "p95_ms": 7.88,
+        "p99_ms": 7.88
+      }
+    },
+    "vps_nginx_loopback_tls": {
+      "n": 12,
+      "headers": {
+        "p50_ms": 8.0,
+        "p95_ms": 10.28,
+        "p99_ms": 10.28
+      },
+      "total": {
+        "p50_ms": 8.01,
+        "p95_ms": 10.3,
+        "p99_ms": 10.3
+      }
+    },
+    "windows_https": {
+      "n": 12,
+      "headers": {
+        "p50_ms": 60.57,
+        "p95_ms": 64.02,
+        "p99_ms": 64.02
+      },
+      "total": {
+        "p50_ms": 60.61,
+        "p95_ms": 64.08,
+        "p99_ms": 64.08
+      }
+    }
+  },
+  "candidate_100_five_minutes": [
+    {
+      "phase": "health",
+      "disk_free_bytes": 83530235904
+    },
+    {
+      "phase": "soak_started",
+      "seconds": 300,
+      "users": 100,
+      "rooms": 20
+    },
+    {
+      "phase": "soak_progress",
+      "rounds": 21,
+      "seconds": 280
+    },
+    {
+      "phase": "soak_complete",
+      "elapsed_seconds": 300.001,
+      "rounds": 22,
+      "stats": {
+        "send": {
+          "n": 440,
+          "p50_ms": 803.21,
+          "p95_ms": 1688.79,
+          "p99_ms": 1983.46
+        },
+        "receive": {
+          "n": 1760,
+          "p50_ms": 872.67,
+          "p95_ms": 1760.41,
+          "p99_ms": 2051.31
+        },
+        "history": {
+          "n": 120,
+          "p50_ms": 408.69,
+          "p95_ms": 755.78,
+          "p99_ms": 776.09
+        },
+        "upload": {
+          "n": 3,
+          "p50_ms": 130.73,
+          "p95_ms": 185.18,
+          "p99_ms": 185.18
+        },
+        "download": {
+          "n": 3,
+          "p50_ms": 125.91,
+          "p95_ms": 138.8,
+          "p99_ms": 138.8
+        },
+        "reconnect": {
+          "n": 1,
+          "p50_ms": 415.58,
+          "p95_ms": 415.58,
+          "p99_ms": 415.58
+        }
+      },
+      "result": "PASS"
+    },
+    {
+      "phase": "database",
+      "bytes": 1331200,
+      "messages": 1643,
+      "result": "PASS"
+    }
+  ],
+  "candidate_100_resources": [
+    {
+      "at": "2026-12-18T15:00:17.7490309+07:00",
+      "cpu_seconds": 8.141,
+      "total_working_set_mib": 119.13,
+      "established_connections": 202,
+      "db_bytes": 1036288,
+      "wal_bytes": 0,
+      "free_bytes": 83530067968
+    },
+    {
+      "at": "2026-12-18T15:00:50.4037237+07:00",
+      "cpu_seconds": 16.156,
+      "total_working_set_mib": 164.02,
+      "established_connections": 142,
+      "db_bytes": 1056768,
+      "wal_bytes": 0,
+      "free_bytes": 83529969664
+    },
+    {
+      "at": "2026-12-18T15:01:22.0063980+07:00",
+      "cpu_seconds": 26.922,
+      "total_working_set_mib": 158.54,
+      "established_connections": 142,
+      "db_bytes": 1077248,
+      "wal_bytes": 0,
+      "free_bytes": 83529936896
+    },
+    {
+      "at": "2026-12-18T15:01:54.1596134+07:00",
+      "cpu_seconds": 37.75,
+      "total_working_set_mib": 159.3,
+      "established_connections": 142,
+      "db_bytes": 1114112,
+      "wal_bytes": 28872,
+      "free_bytes": 83529814016
+    },
+    {
+      "at": "2026-12-18T15:02:25.9273752+07:00",
+      "cpu_seconds": 47.125,
+      "total_working_set_mib": 166.81,
+      "established_connections": 142,
+      "db_bytes": 1146880,
+      "wal_bytes": 0,
+      "free_bytes": 83529834496
+    },
+    {
+      "at": "2026-12-18T15:02:58.6499605+07:00",
+      "cpu_seconds": 55.75,
+      "total_working_set_mib": 161.2,
+      "established_connections": 142,
+      "db_bytes": 1175552,
+      "wal_bytes": 0,
+      "free_bytes": 83529773056
+    },
+    {
+      "at": "2026-12-18T15:03:31.0572559+07:00",
+      "cpu_seconds": 67.469,
+      "total_working_set_mib": 161.36,
+      "established_connections": 142,
+      "db_bytes": 1232896,
+      "wal_bytes": 0,
+      "free_bytes": 83529695232
+    },
+    {
+      "at": "2026-12-18T15:04:03.5193470+07:00",
+      "cpu_seconds": 77.141,
+      "total_working_set_mib": 159.4,
+      "established_connections": 142,
+      "db_bytes": 1261568,
+      "wal_bytes": 0,
+      "free_bytes": 83529658368
+    },
+    {
+      "at": "2026-12-18T15:04:35.0183485+07:00",
+      "cpu_seconds": 84.75,
+      "total_working_set_mib": 161.34,
+      "established_connections": 142,
+      "db_bytes": 1282048,
+      "wal_bytes": 0,
+      "free_bytes": 83529621504
+    },
+    {
+      "at": "2026-12-18T15:05:07.1026229+07:00",
+      "cpu_seconds": 95.844,
+      "total_working_set_mib": 159.57,
+      "established_connections": 145,
+      "db_bytes": 1327104,
+      "wal_bytes": 0,
+      "free_bytes": 83529322496
+    }
+  ],
+  "chrome_e2e": {
+    "status": "PASS",
+    "default_browser_restart_http": 401,
+    "session_restore_http": 200
+  },
+  "log_sha256": {
+    "combined-100-5min.log": "42a79a8838f1450026408589af4e5dfbf510a691d111769ac1bece8f0c401f03",
+    "combined-100-5min-error.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "combined-100-5min-resources.jsonl": "6d2412aa1e128a191c94059bb842977ec6d47b6a4ef4ac94b6d4b8486405ff44",
+    "timing-boundaries.log": "3d06a00c845764dd88eafa92ce6982df2e046a0a5a427cbc09e7c186a945a3c1",
+    "combined-e2e.log": "4cb2efc857524d775d9ed758aaf3805bfb21b386c9d11f10575cc938f65731d5"
+  }
+}

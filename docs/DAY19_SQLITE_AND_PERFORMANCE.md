@@ -23,6 +23,8 @@ Thử thêm hàng đợi bất đồng bộ trước thao tác gửi tin, giữ 
 
 Biến thể giữ pool và gộp xác thực/lịch sử vào một hàm sync vẫn timeout lịch sử ở mức 50 trong lượt thử, nên không chọn. Lượt thứ hai thêm tối ưu reply vào candidate `NullPool`, giữ nguyên khóa và kiểm quyền, cũng PASS 10/25/50/100 và toàn vẹn DB. Mức 100 có p95 gửi **1.232,24 ms**, nhận **1.300,02 ms**, lịch sử **1.876,94 ms**. Lượt này cùng máy với regression suite, nên không dùng chênh lệch để ước tính hiệu quả riêng của batch reply. Candidate kết hợp đạt **193/193** ca backend, gồm xác thực, phân quyền lịch sử, tệp và backup. Diễn tập riêng đọc lại tin và SHA-256 tệp sau restart, backup/restore, và rollback DB tổng hợp sang Day 17. [Số liệu các lượt](evidence/day19/continuation-lab.json).
 
+Lượt kéo dài 5 phút, 100 người dùng trên candidate kết hợp đạt **300,001 giây**, 22 vòng, 440 tin gửi và 1.760 mẫu nhận, 120 lượt lịch sử, ba tệp đối chiếu hash và một lần reconnect 100 phiên. p95 gửi **1.688,79 ms**, nhận **1.760,41 ms**, lịch sử **755,78 ms**. Đếm DB khớp 1.200 tin seed, 440 tin gửi và 3 tin tệp, kiểm toàn vẹn đạt. Đây là phép đo candidate riêng, không cộng vào soak 120 phút của bản đối chứng. [Bằng chứng theo dõi bổ sung](evidence/day19/continuation-followup.json).
+
 Giữ chờ khóa có giới hạn. Nếu thiết kế xử lý `SQLITE_BUSY` bằng retry, phân loại đúng mã lỗi và kết thúc transaction lỗi. Chỉ thử lại thao tác với toàn bộ xác thực và kiểm quyền mới, khóa idempotent khi cần, giới hạn thời gian và số lần. Không replay upload hay commit đã có thể thành công. Đo riêng thời gian vào khóa, thời gian giữ khóa, tỷ lệ HTTP 503 có `Retry-After`, đuôi độ trễ, hàng đợi checkpoint WAL và độ trễ fan-out. Chưa có bằng chứng đủ để áp candidate WAL cho staging.
 
 ### So sánh PostgreSQL
@@ -39,6 +41,8 @@ PostgreSQL có khóa theo dòng và khả năng phục vụ writer trên các d�
 | 18/12 chẩn đoán | 144,2 / 167,6 / 238,8 | 154,4 |
 
 Lượt chẩn đoán dùng 20 mẫu sau làm nóng và cùng phương pháp trình duyệt Day 18. Lịch sử có p95 chờ byte đầu sau `requestStart` 109,2 ms, p95 từ bắt đầu resource đến `requestStart` 93,6 ms, p95 tải body 0,7 ms, p95 từ hết response đến frame 16,1 ms. Các phân vị riêng không đại diện cùng request. Thời gian chờ bao gồm mạng, proxy và xử lý server. Một lượt dưới 179 ms trong khi hai lượt trước vượt ngưỡng chưa xác nhận mục tiêu **duy trì p95**, vẫn **FAIL**. Chưa xác định nguyên nhân gốc cho từng mẫu staging chậm. Bước tiếp theo là thu thời điểm NGINX upstream và thời gian DB/backend theo request trong môi trường được duyệt, không ghi dữ liệu hội thoại.
+
+Đo tách đường đi trên cùng hội thoại tổng hợp, với cùng tham số lịch sử và kết nối giữ mở, lấy 12 mẫu mỗi đường sau 3 mẫu làm nóng. Thời gian toàn request p50/p95/p99 lần lượt là **6,74/7,88/7,88 ms** khi gọi backend VPS qua loopback, **8,01/10,30/10,30 ms** qua NGINX HTTPS trên VPS, và **60,61/64,08/64,08 ms** qua HTTPS từ Windows. Mẫu cho thấy chênh lệch mạng bên ngoài VPS và thời gian xếp hàng trình duyệt đáng kể so với backend ở lượt này. Đây là các lượt đo khác thời điểm, nên chưa quy được hai đợt chậm trước cho một thành phần cụ thể. Với 12 mẫu, p95 và p99 đều dùng mẫu lớn nhất.
 
 ## Lịch sử nhiều trích dẫn trong lab
 

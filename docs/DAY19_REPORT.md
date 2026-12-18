@@ -37,8 +37,8 @@ Checkpoint `617dab31d51618fe580ea0da0ba5dfd7149dc099` trùng `origin/main` khi t
 | Hạng mục | Trạng thái | Bằng chứng |
 | --- | --- | --- |
 | Soak mới | RUNNING | Lượt riêng 7.200 giây, 50 người dùng tổng hợp trên Windows loopback. Giữ nguyên và không cộng thời gian từ lượt INCOMPLETE ngày 17/12. |
-| Tải SQLite | FAIL trên bản hiện tại. PASS hai lượt lab ngắn | Đối chứng 100 gặp HTTP 500 do khóa ghi. WAL đơn lẻ vẫn gặp timeout. WAL, hàng đợi gửi và `NullPool` hoàn thành các mức 10/25/50/100 trong hai biến thể lab. Giữ staging nguyên bản. [Báo cáo SQLite](DAY19_SQLITE_AND_PERFORMANCE.md). |
-| Hiệu suất | FAIL mục tiêu duy trì. PASS tối ưu truy vấn trong lab | Lượt chẩn đoán mới p95 167,6 ms. Hai lượt trước 306,8 và 193,7 ms. Candidate gom preview reply giảm từ 87 còn 8 câu SQL/trang trong fixture, qua 193 ca backend. |
+| Tải SQLite | FAIL trên bản hiện tại. PASS tải ngắn trong lab | Đối chứng 100 gặp HTTP 500 do khóa ghi. WAL đơn lẻ vẫn gặp timeout. WAL, hàng đợi gửi và `NullPool` hoàn thành các mức 10/25/50/100 trong hai biến thể lab. Candidate kết hợp chạy thêm 100 người dùng trong 5 phút, toàn vẹn DB đạt. [Báo cáo SQLite](DAY19_SQLITE_AND_PERFORMANCE.md). |
+| Hiệu suất | FAIL mục tiêu duy trì. PASS tối ưu truy vấn trong lab | Lượt chẩn đoán mới p95 167,6 ms. Hai lượt trước 306,8 và 193,7 ms. Cùng yêu cầu lịch sử đo p95 7,88 ms ở backend loopback và 64,08 ms từ Windows qua HTTPS. Candidate gom preview reply giảm từ 87 còn 8 câu SQL/trang trong fixture, qua 193 ca backend. |
 | E2EE | FAIL hiện trạng, NOT TESTED đề án | Backend giải mã được tin và tệp. Đề án MLS và migration bảo toàn dữ liệu đã được ghi. [Đánh giá E2EE](E2EE_ARCHITECTURE_REVIEW.md). |
 | VPS và restore | PASS trong phạm vi đo | SSH xác thực, HTTPS/WSS, NGINX, ClamAV PONG, UFW, backend loopback và timer hoạt động. Restore bản backup tự động 814 ms, 29 tài khoản, 497 tin, 66 tệp, toàn vẹn SQL và hash đạt. |
 | Khởi động tự động và reboot | PASS cấu hình, BLOCKED reboot | Service `enabled`, đang chạy, chính sách `Restart=on-failure`. Mốc boot VPS trước mốc khởi chạy release hiện tại. Chưa có phê duyệt khung bảo trì cụ thể. |
