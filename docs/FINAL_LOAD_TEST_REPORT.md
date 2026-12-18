@@ -43,4 +43,25 @@ Chrome Windows headless, viewport 390×844, cùng nhóm tổng hợp và phép �
 
 **FAIL duy trì p95 dưới 179 ms trong cả hai lượt Day 19.** Request lịch sử chiếm phần lớn độ trễ ở p95. Kết quả gồm mạng, proxy và backend. Ở lượt 1, một mẫu có thêm độ trễ sau khi nhận lịch sử, thể hiện ở p99 140,9 ms. Chưa tách riêng nguyên nhân trên VPS. Với n=20, p99 dùng mẫu cực đại. Bằng chứng `.verification/day19/perf-p99.log`, `perf-p99-second.log` và `load-final.log`.
 
-Ngày 18/12 đã đo lại bản đối chứng, chạy các biến thể tối ưu với đủ 10/25/50/100 phiên và đo phân rã độ trễ staging. Xem [báo cáo SQLite và hiệu suất](DAY19_SQLITE_AND_PERFORMANCE.md). Lượt soak 50 người dùng mới chạy với bản đối chứng trong môi trường cách ly riêng.
+Ngày 18/12 đã đo lại bản đối chứng, chạy các biến thể tối ưu với đủ 10/25/50/100 phiên và đo phân rã độ trễ staging. Xem [báo cáo SQLite và hiệu suất](DAY19_SQLITE_AND_PERFORMANCE.md).
+
+## Kết quả soak mới ngày 18/12
+
+**PASS tải và toàn vẹn dữ liệu. FAIL đóng runner sạch.** Đã chạy 7.200,001 giây liên tục, 554 vòng, 50 người dùng tổng hợp trong 10 nhóm trên Windows loopback. Lượt ngày 17/12 giữ trạng thái **INCOMPLETE** và có bằng chứng riêng. Không phát hiện mất tin, trùng tin, sai thứ tự hoặc lỗi HTTP trong các thao tác đã kiểm. Đã đối chiếu 6.821 hàng tin, gồm 1.200 tin seed, 5.540 tin gửi và 81 tin tệp. Kiểm SQLite integrity và khóa ngoại đạt.
+
+Log stderr chứa 50 lần `ConnectionResetError: WinError 10054` trong callback `_ProactorBasePipeTransport._call_connection_lost` của Python 3.14.5 trên Windows. Stderr được ghi ở mốc kết thúc. Log backend không có lỗi ứng dụng hoặc khóa SQLite. Bản ghi runner tự báo PASS cho workload và cơ sở dữ liệu. Kiểm tra độc lập giữ FAIL toàn lượt theo tiêu chí log sạch. Nhánh chính CPython đã xử lý trường hợp socket bị reset ở callback tương ứng. [Mã nguồn CPython](https://github.com/python/cpython/blob/main/Lib/asyncio/proactor_events.py).
+
+Hai lượt chẩn đoán 35 giây với cùng 50 người dùng, dùng Proactor mặc định và Selector ở client runner, đều đóng với stderr trống. Hai lượt ngắn chưa đi qua chu kỳ reconnect, nên chưa đủ để xác nhận cách khắc phục. Bằng chứng 120 phút, lỗi gốc và kết quả chẩn đoán được lưu riêng.
+
+| Thao tác | Mẫu | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Gửi | 5.540 | 403,12 | 905,07 | 1.104,14 |
+| Nhận realtime | 22.160 | 440,12 | 943,44 | 1.149,51 |
+| Đọc lịch sử | 1.390 | 202,17 | 316,88 | 423,73 |
+| Upload | 81 | 158,62 | 298,11 | 338,97 |
+| Download | 81 | 133,16 | 252,99 | 337,05 |
+| Reconnect cả 50 phiên | 27 | 183,3 | 249,4 | 269,57 |
+
+Có 232 mẫu từ 2026-12-18T14:43:48.6854861+07:00 đến 2026-12-18T16:43:34.9613001+07:00. Khoảng hở mẫu lớn nhất 32,75 giây. Working set của tiến trình backend và tiến trình con 134,87–160,81 MiB, mẫu đầu/cuối 137,96/145,9 MiB. CPU tích lũy tăng 786,86 giây CPU. TCP established 52–65, gồm WebSocket và HTTP. Lấy mẫu ở backend và xác nhận reconnect thành công. Số liệu không xác lập năng lực VPS hay độ ổn định dài hơn tại 100 phiên.
+
+[Bằng chứng soak 18/12](evidence/day19/soak-120m-20261218.json). Log gốc lưu cùng SHA-256 ở `.verification/day19/continuation-20261218-144314/`.

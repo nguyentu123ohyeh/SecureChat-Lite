@@ -8,7 +8,7 @@
 | Bảo mật dữ liệu | FAIL theo yêu cầu E2EE | Backend có quyền giải mã. Chủ dữ liệu cần xác nhận chính sách E2EE bắt buộc hay mô hình mã hóa hiện tại phù hợp. Nếu E2EE bắt buộc, cần triển khai và audit giao thức trước dữ liệu thật. |
 | Supply chain | PASS candidate. Bộ công cụ hiện hành còn lỗi | pip `25.1.1` có advisory công cụ. Candidate `26.3.1` cùng wheel lock đã qua cài offline có kiểm hash và `pip check` trong venv Linux cách ly. Cần duyệt dùng lock đó trong môi trường đích. |
 | Tải và p95 | FAIL | 100 phiên có 500 do khóa ghi SQLite trong lab. 50 phiên hoàn thành tải ngắn. Hai lượt HTTPS staging p95 306,8 và 193,7 ms, cùng vượt 179 ms. Cần chốt tải nhân sự rồi chạy lại ở môi trường tương đương hạ tầng production. |
-| Soak 120 phút | **INCOMPLETE** | Lượt dừng theo yêu cầu. Mốc xác nhận cuối 42 phút 54 giây. Cần lượt mới đủ 120 phút liên tục và bằng chứng kết quả cuối. |
+| Soak 120 phút | **PASS tải và DB trong lab. FAIL đóng runner sạch** | Lượt 18/12 đạt 7.200,001 giây liên tục, 554 vòng. Đếm tin và tệp khớp, SQLite toàn vẹn. Có 50 callback reset socket ở mốc kết thúc. Lượt 17/12 vẫn INCOMPLETE. [Bằng chứng soak 18/12](evidence/day19/soak-120m-20261218.json). |
 | Hạ tầng | PASS từng hạng mục đã đo | HTTPS TLS 1.3, WSS, NGINX, UFW, ClamAV, startup policy, backup, SSL renewal, logrotate, dung lượng hoạt động. Backend nghe localhost. |
 | Cảnh báo vận hành | BLOCKED | Có timer và log. Chưa hết vòng test từ sự cố tới nơi nhận cảnh báo có người trực xác nhận. |
 | Backup/restore dữ liệu | PASS phạm vi ứng dụng | Fresh encrypted snapshot và restore cách ly toàn bộ 66 tệp. Restart, restore và rollback có read-back qua API trong lab. |

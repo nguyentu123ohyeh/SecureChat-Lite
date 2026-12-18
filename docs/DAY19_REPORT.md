@@ -23,7 +23,7 @@ Các ca staging chỉ đọc hoặc đi qua quy trình synthetic đã được c
 ## Tiếp tục Day 19
 
 1. Dùng lại kết quả Day 18 đã xác nhận, tải ngắn, audit bảo mật, smoke staging, backup/restore ứng dụng, restart và rollback lab. Mở lại các ca đã đạt khi có thay đổi liên quan hoặc cần xác minh bản sửa.
-2. Chạy lượt soak mới đủ 7.200 giây liên tục ở mức 50 người dùng theo [hướng dẫn kiểm thử tải](FINAL_LOAD_TEST_REPORT.md#chạy-lại-soak). Giữ riêng checkpoint 42 phút 54 giây. Đối chiếu lỗi, thứ tự, gửi trùng và mất tin, số liệu tài nguyên và trạng thái cuối của lượt mới.
+2. Quy trình đã dùng cho lượt soak 7.200 giây được lưu ở [hướng dẫn kiểm thử tải](FINAL_LOAD_TEST_REPORT.md#chạy-lại-soak). Lượt ngày 18/12 đủ thời lượng và đạt kiểm tra tải, còn lỗi khi đóng runner. Giữ riêng checkpoint 42 phút 54 giây của ngày 17/12.
 3. Chốt số người dùng đồng thời cần hỗ trợ và xác minh trên máy cách ly có tài nguyên tương đương VPS. Khoanh vùng p95 vượt 179 ms và xử lý giới hạn SQLite nếu 100 người dùng thuộc mục tiêu.
 4. Chốt yêu cầu E2EE và xử lý advisory của công cụ cài đặt hiện tại. Diễn tập cảnh báo đến người trực, khôi phục trên máy thay thế và escrow ngoài VPS.
 5. Kiểm tra reboot staging khi có khung bảo trì được phê duyệt. Giữ release hiện tại và quyết định **NO-GO production** đến khi đủ bằng chứng nghiệm thu.
@@ -36,7 +36,7 @@ Checkpoint `617dab31d51618fe580ea0da0ba5dfd7149dc099` trùng `origin/main` khi t
 
 | Hạng mục | Trạng thái | Bằng chứng |
 | --- | --- | --- |
-| Soak mới | RUNNING | Lượt riêng 7.200 giây, 50 người dùng tổng hợp trên Windows loopback. Giữ nguyên và không cộng thời gian từ lượt INCOMPLETE ngày 17/12. |
+| Soak mới | **PASS tải và DB. FAIL đóng runner sạch** | 7.200,001 giây liên tục, 554 vòng, 50 người dùng trong 10 nhóm tổng hợp trên Windows loopback. 5.540 lượt gửi, 22.160 mẫu nhận, 27 đợt reconnect và 81 tệp. Đếm DB khớp và kiểm toàn vẹn đạt. Có 50 callback `WinError 10054` trong log kết thúc runner. [Bằng chứng soak 18/12](evidence/day19/soak-120m-20261218.json). |
 | Tải SQLite | FAIL trên bản hiện tại. PASS tải ngắn trong lab | Đối chứng 100 gặp HTTP 500 do khóa ghi. WAL đơn lẻ vẫn gặp timeout. WAL, hàng đợi gửi và `NullPool` hoàn thành các mức 10/25/50/100 trong hai biến thể lab. Candidate kết hợp chạy thêm 100 người dùng trong 5 phút, toàn vẹn DB đạt. [Báo cáo SQLite](DAY19_SQLITE_AND_PERFORMANCE.md). |
 | Hiệu suất | FAIL mục tiêu duy trì. PASS tối ưu truy vấn trong lab | Lượt chẩn đoán mới p95 167,6 ms. Hai lượt trước 306,8 và 193,7 ms. Cùng yêu cầu lịch sử đo p95 7,88 ms ở backend loopback và 64,08 ms từ Windows qua HTTPS. Candidate gom preview reply giảm từ 87 còn 8 câu SQL/trang trong fixture, qua 193 ca backend. |
 | E2EE | FAIL hiện trạng, NOT TESTED đề án | Backend giải mã được tin và tệp. Đề án MLS và migration bảo toàn dữ liệu đã được ghi. [Đánh giá E2EE](E2EE_ARCHITECTURE_REVIEW.md). |
