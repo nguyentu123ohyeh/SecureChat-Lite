@@ -21,7 +21,7 @@ def build_engine(settings: Settings) -> Engine:
 
     # Requests release their SQLite connection when the session closes. A bounded pool
     # can block the same workers that need to complete requests holding its connections.
-    pool_options = {"poolclass": NullPool} if file_database else {}
+    pool_options = {"poolclass": NullPool} if file_database and not url.query else {}
     engine = create_engine(url, connect_args={"check_same_thread": False}, hide_parameters=True, **pool_options)
 
     @event.listens_for(engine, "connect")
