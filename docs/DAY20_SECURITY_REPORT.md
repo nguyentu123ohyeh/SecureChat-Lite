@@ -9,3 +9,5 @@ Các ca chức năng và bảo mật legacy dùng lại fixture tổng hợp. Qu
 Lượt backend đầu làm lộ một mật khẩu fixture ngẫu nhiên trong phần hiển thị đối số của traceback pytest khi ca kiểm WAL thất bại. Đã che đúng giá trị đó trong bản log cục bộ và giữ thông tin lỗi. Fixture giờ có biểu diễn đã che. Log gốc và mật khẩu này nằm ngoài các tệp Git đã chọn. Ca WAL tiếp tục đọc và kiểm đủ database, WAL và SHM với snapshot đọc đang mở.
 
 E2EE, cảnh báo tới người trực, kiểm máy thay thế và toolchain ở môi trường đích vẫn là cổng mở. Rà soát phân quyền, nhật ký và phiên bản dependency được đối chiếu với [Audit Day 19](FINAL_SECURITY_AUDIT.md). Các ca kiểm biến đổi bản mã và danh tính chỉ đánh giá tính đúng đắn phòng vệ qua test ứng dụng và vector chính thức khi client E2EE có thể chạy.
+
+Đã xác minh lại venv staging dùng pip 25.1.1. Candidate Linux với pip 26.3.1 đã được kiểm ở Day 19. Trạng thái staging giữ phát hiện mở cho đến lần thay toolchain được duyệt và xác minh. ClamAV legacy trả PONG và cơ sở chữ ký hiện diện ngày 19/12.

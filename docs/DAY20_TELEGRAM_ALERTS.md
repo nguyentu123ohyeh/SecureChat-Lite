@@ -22,6 +22,8 @@ read -r -s -p 'Mã chat dạng số: ' monitor_chat_id
 printf '\n'
 printf '%s\n' "$monitor_chat_id" > /etc/securechat-lite/monitor/telegram-chat-id
 unset monitor_chat_id
+chown root:root /etc/securechat-lite/monitor/telegram-token /etc/securechat-lite/monitor/telegram-chat-id
+chmod 0600 /etc/securechat-lite/monitor/telegram-token /etc/securechat-lite/monitor/telegram-chat-id
 ~~~
 
 Nếu chưa biết mã số của kênh, đăng một tin tổng hợp vào kênh sau khi thêm bot. Với bot mới dùng polling, lấy ID bằng trường channel_post.chat.id của đúng kênh qua getUpdates. Đọc token từ tệp bảo mật bằng client cục bộ. Tránh truyền token bằng đối số lệnh hoặc ghi request URL vào log. [Telegram getUpdates](https://core.telegram.org/bots/api#getupdates)

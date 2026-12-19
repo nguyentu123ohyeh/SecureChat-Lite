@@ -15,3 +15,5 @@ Staging trả `6936e6e502be504868878d41ff76d2ba9721d466` và schema `0011_notifi
 | Reboot VPS | BLOCKED phê duyệt khung giờ và kiểm lại snapshot trước reboot |
 
 Trình tự hậu kiểm, điều kiện rollback và cách bảo toàn ghi mới ở [Cẩm nang phục hồi](DISASTER_RECOVERY_GUIDE.md).
+
+Lần kiểm phiên bản NGINX đầu tiên qua wrapper SSH làm mất cờ báo phiên bản. Tiến trình NGINX bổ sung bị từ chối bind các cổng đang do NGINX live giữ rồi thoát. Đã kiểm lại bằng script SSH qua stdin, xác nhận NGINX 1.28.3 và dịch vụ đang active. Thử HTTP/2 sau đó dùng cổng loopback riêng.

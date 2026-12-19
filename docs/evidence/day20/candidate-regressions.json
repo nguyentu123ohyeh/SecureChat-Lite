@@ -464,5 +464,11 @@
         }
       }
     ]
+  },
+  "latest_backend_regression": {
+    "status": "PASS",
+    "cases": 194,
+    "runtime_source_revision": "39964b43b092ca538d6e235bf96da32964aacf19",
+    "log_sha256": "0c3602e464f1422925d1d01944377ee1d5e215e1099c5b7afcca204ab21a674c"
   }
 }

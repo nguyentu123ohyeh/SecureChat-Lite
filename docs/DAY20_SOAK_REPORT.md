@@ -12,4 +12,21 @@ Ba chu kỳ shutdown thực tế trên Windows đã **PASS**, mỗi lượt 50 n
 
 ## Soak 120 phút của candidate
 
-**RUNNING** trong lab Windows. Runner PID 9444 bắt đầu ngày 19/12 lúc 09:22 (UTC+7) từ archive cố định của commit `dbea52b5482caf5f2d41b5eae1672d43b32bd9f5`, SHA-256 `548e582cafdca559b795b55f5cf9a046afcecb081c04d9a07c3f293229cd2799`. Log và mẫu tài nguyên nằm tại `.verification/day20/soak-dbea52b/`. Chỉ nghiệm thu sau khi đối chiếu SQLite, lượng tin, reconnect, SHA-256, stdout/stderr và shutdown. Phạm vi lượt này là candidate legacy đã qua hồi quy.
+**PASS** với 7.200,194 giây liên tục, 552 vòng, 5.520 lượt gửi, 22.080 mẫu nhận, 81 tệp kiểm SHA-256 và 27 lần reconnect 50 phiên. SQLite có 6.801 hàng tin và 81 tệp khớp với workload.
+
+Runner xác nhận cả 50 client đã đóng, 0 task và 0 thread tồn đọng, 0 lỗi callback. Uvicorn chạy xong lifespan và thoát mã 0, không còn connection hoặc request task. Đã kiểm cổng loopback đóng sau đó. Stderr của runner và tiến trình lấy mẫu đều trống.
+
+Candidate cố định ở `dbea52b5482caf5f2d41b5eae1672d43b32bd9f5`. SHA-256 archive `548e582cafdca559b795b55f5cf9a046afcecb081c04d9a07c3f293229cd2799`.
+
+| Thao tác | Mẫu | p50 (ms) | p95 (ms) | p99 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Gửi | 5.520 | 415,5 | 1.020,98 | 1.267,56 |
+| Nhận realtime | 22.080 | 472,42 | 1.073,99 | 1.329,3 |
+| Lịch sử | 1.380 | 201,42 | 330,5 | 417,64 |
+| Upload | 81 | 149,31 | 321,84 | 342,39 |
+| Download | 81 | 134,9 | 259,6 | 282,81 |
+| Reconnect | 27 | 205,8 | 426,59 | 461,81 |
+
+232 mẫu tài nguyên, khoảng hở tối đa 31,68 giây. Working set 130,07–153,74 MiB, mẫu đầu/cuối 135,76/136,24 MiB. CPU tích lũy tăng 1.108,83 giây CPU. TCP established 52–65, gồm HTTP và WebSocket. Kết quả thuộc Windows lab, chưa xác lập năng lực VPS hay độ ổn định của E2EE.
+
+[Bằng chứng 120 phút](evidence/day20/soak-120m-20261219.json). Log gốc và checksum lưu tại `.verification/day20/soak-dbea52b/`.

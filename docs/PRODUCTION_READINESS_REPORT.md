@@ -1,6 +1,8 @@
-# Đánh giá sẵn sàng production · Day 19
+# Đánh giá sẵn sàng production · SecureChat Lite
 
-**NO-GO production.** Staging tiếp tục chạy `6936e6e` cho dữ liệu tổng hợp. Đánh giá không thay phần mềm, cấu hình hoặc mật khẩu staging. Backup và restore cách ly được tạo để lấy bằng chứng.
+**NO-GO production theo [nghiệm thu Day 20](DAY20_REPORT.md).** Staging tiếp tục chạy `6936e6e` cho dữ liệu tổng hợp. Biên bản bên dưới giữ số liệu Day 19 trước khi chốt phạm vi 50 người dùng.
+
+## Bằng chứng lịch sử Day 19
 
 | Cổng nghiệm thu | Trạng thái | Điều kiện trước khi mở production |
 | --- | --- | --- |
@@ -28,3 +30,5 @@ Gói candidate tại `.verification/day19/production/securechat-day19-candidate.
 **NO-GO production.** Phạm vi hiện hành là 50 người dùng đồng thời trên SQLite. Các số liệu 100 của Day 19 giữ làm bằng chứng lịch sử. Day 20 yêu cầu E2EE thực sự. Backend hiện hành giải mã được dữ liệu, còn ứng viên E2EE chưa build hoặc tích hợp. Candidate SQLite và tối ưu reply chỉ được nhận sau khi đạt kiểm thử tương ứng. Các cổng còn lại gồm p95 ổn định qua 5 lượt, soak và shutdown, cảnh báo đã giao, restore trên máy thay thế, xác minh reboot khi có duyệt và các ca thiết bị thật liên quan.
 
 [Báo cáo Day 20](DAY20_REPORT.md) · [Checklist thiết bị và vận hành](DAY20_CHECKLIST.docx)
+
+Lượt soak candidate Windows Day 20 đạt 7.200,194 giây ở 50 người dùng, SQLite toàn vẹn và runner đóng sạch. Cổng E2EE, p95 staging, nghiệm thu Telegram, reboot, máy thay thế và thiết bị thật chưa hoàn tất. [Bằng chứng 120 phút](evidence/day20/soak-120m-20261219.json).
