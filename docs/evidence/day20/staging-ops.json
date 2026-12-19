@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-19",
+  "staging_revision": "6936e6e502be504868878d41ff76d2ba9721d466",
+  "isolated_vps_restore": {
+    "snapshot": "snapshot-20261219T020003Z",
+    "database": "PASS",
+    "restore_wall_ms": 1098,
+    "users": 29,
+    "messages": 497,
+    "attachments_checked": 66,
+    "attachment_plaintext_bytes": 82184556
+  },
+  "isolated_vps_crash_recovery": {
+    "stop": "SIGKILL on isolated systemd unit",
+    "restart_wall_ms": 4293,
+    "restart_count": 1,
+    "database_integrity": "PASS",
+    "staging_release_unchanged": true
+  },
+  "vps_operational_probe": {
+    "healthy": {
+      "backend": true,
+      "nginx": true,
+      "websocket": true,
+      "database": true,
+      "disk": true,
+      "memory": true,
+      "cpu": true,
+      "backup": true,
+      "certificate": true
+    },
+    "isolated_negative": {
+      "backend": false,
+      "nginx": false,
+      "websocket": false,
+      "database": false,
+      "disk": false,
+      "memory": false,
+      "cpu": false,
+      "backup": false,
+      "certificate": false
+    },
+    "delivery_uid_separate": true,
+    "clamav_ping": "PONG",
+    "telegram_delivery": "BLOCKED",
+    "telegram_tls_from_dynamic_uid": "TLSv1.3"
+  },
+  "isolated_nginx": {
+    "version": "1.28.3",
+    "https_health_http2": 200,
+    "anonymous_wss_http1_status": 403,
+    "staging_config_changed": false
+  },
+  "client_file_format_gate": {
+    "node_tests_passed": 2,
+    "browser_results": [
+      {
+        "engine": "chrome",
+        "proof": {
+          "format": "format-accepted",
+          "scan": "required",
+          "open": "manual-download",
+          "spoof": "block"
+        }
+      },
+      {
+        "engine": "webkit",
+        "proof": {
+          "format": "format-accepted",
+          "scan": "required",
+          "open": "manual-download",
+          "spoof": "block"
+        }
+      }
+    ],
+    "windows_defender_service": "Stopped",
+    "native_malware_scanning": "NOT TESTED"
+  }
+}

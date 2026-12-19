@@ -1,0 +1,21 @@
+[Unit]
+Description=Monitor SecureChat Lite and notify Telegram
+Wants=network-online.target securechat-lite-monitor-probe.service
+After=network-online.target securechat-lite-monitor-probe.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+ExecStart=/usr/bin/python3 /usr/local/libexec/securechat-lite-monitor.py notify
+LoadCredential=telegram-token:/etc/securechat-lite/monitor/telegram-token
+LoadCredential=telegram-chat-id:/etc/securechat-lite/monitor/telegram-chat-id
+StateDirectory=securechat-lite-monitor
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

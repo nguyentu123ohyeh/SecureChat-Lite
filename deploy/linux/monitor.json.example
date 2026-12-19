@@ -1,0 +1,12 @@
+{
+  "origin": "https://securechat.example.invalid",
+  "data_directory": "/var/lib/securechat-lite",
+  "database": "/var/lib/securechat-lite/securechat.sqlite3",
+  "backup_directory": "/var/lib/securechat-lite/backups",
+  "backend_port": 18080,
+  "disk_warn_percent": 85,
+  "memory_warn_percent": 90,
+  "cpu_warn_percent": 90,
+  "backup_max_age_hours": 28,
+  "certificate_warn_hours": 72
+}
