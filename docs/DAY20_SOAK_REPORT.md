@@ -12,4 +12,4 @@ Ba chu kỳ shutdown thực tế trên Windows đã **PASS**, mỗi lượt 50 n
 
 ## Soak 120 phút của candidate
 
-**NOT TESTED** tại checkpoint đầu. Kết quả riêng chỉ ghi sau khi có hội tụ frontend/backend, regression shutdown, commit bất biến và đối chiếu SQLite, lượng tin, reconnect, SHA-256, stdout/stderr và mẫu tài nguyên. Một lượt soak của candidate legacy không xác nhận E2EE.
+**RUNNING** trong lab Windows. Runner PID 9444 bắt đầu ngày 19/12 lúc 09:22 (UTC+7) từ archive cố định của commit `dbea52b5482caf5f2d41b5eae1672d43b32bd9f5`, SHA-256 `548e582cafdca559b795b55f5cf9a046afcecb081c04d9a07c3f293229cd2799`. Log và mẫu tài nguyên nằm tại `.verification/day20/soak-dbea52b/`. Chỉ nghiệm thu sau khi đối chiếu SQLite, lượng tin, reconnect, SHA-256, stdout/stderr và shutdown. Phạm vi lượt này là candidate legacy đã qua hồi quy.
