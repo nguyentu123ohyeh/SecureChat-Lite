@@ -13,7 +13,9 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
+from contextlib import closing
 from uuid import uuid4
 
 import httpx
@@ -97,10 +99,14 @@ class Device:
                 self.received.setdefault(event['message']['id'], []).append(time.perf_counter())
 
     async def close(self):
-        if self.connection is not None:
-            await self.connection.close()
-            await asyncio.gather(self.reader, return_exceptions=True)
+        if self.connection is None:
+            return
+        await self.connection.close()
+        try:
+            await self.reader
+        finally:
             self.connection = None
+            self.reader = None
 
 
 async def request(client, method, path, expected=200, **kwargs):
@@ -108,6 +114,12 @@ async def request(client, method, path, expected=200, **kwargs):
     if response.status_code != expected:
         raise RuntimeError(f'{method} {path.split("/")[0]} returned {response.status_code} (expected {expected})')
     return response
+
+
+async def batch(*jobs):
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(job) for job in jobs]
+    return [task.result() for task in tasks]
 
 
 async def send_round(room, devices, turn, samples, retries=False):
@@ -178,37 +190,44 @@ async def transfer(room, sender, recipient, fixture, samples):
 
 async def run(origin, room_rows, duration, attachments, tiers, soak_users):
     rooms = []
+    devices_created = []
     throttle = asyncio.Semaphore(8)
+    limits = httpx.Limits(keepalive_expiry=2.5)
+
     async def login(username, token):
-        client = httpx.AsyncClient(base_url=origin, headers={'Origin': origin}, timeout=25, trust_env=False)
+        client = httpx.AsyncClient(base_url=origin, headers={'Origin': origin}, limits=limits,
+                                   timeout=25, trust_env=False)
+        device = Device(client, origin)
+        devices_created.append(device)
         client.cookies.set('securechat_session', token, path='/api')
         async with throttle:
             identity = await request(client, 'GET', 'auth/me')
             if identity.json()['username'] != username:
                 raise RuntimeError('Synthetic session identity mismatch')
-        return Device(client, origin)
+        return device
 
     try:
-        for room, names in room_rows:
-            rooms.append((room, await asyncio.gather(*(login(*entry) for entry in names))))
+        active_count = max((*tiers, soak_users if duration else 0))
+        for room, names in room_rows[:active_count // 5]:
+            rooms.append((room, await batch(*(login(*entry) for entry in names))))
         for count in tiers:
             active = rooms[:count // 5]
             devices = [device for _, peers in active for device in peers]
             samples = {key: [] for key in ('send', 'receive', 'history', 'upload', 'download', 'reconnect')}
             expected = {room: [] for room, _ in active}
-            await asyncio.gather(*(d.open() for d in devices if d.connection is None))
+            await batch(*(d.open() for d in devices if d.connection is None))
             for turn in range(3):
-                ids = await asyncio.gather(*(send_round(room, peers, turn, samples, retries=True) for room, peers in active))
+                ids = await batch(*(send_round(room, peers, turn, samples, retries=True) for room, peers in active))
                 for (room, _), identifier in zip(active, ids):
                     expected[room].append(identifier)
                 await asyncio.sleep(.3)
-            await asyncio.gather(*(history(room, peer, samples, expected[room]) for room, peers in active for peer in peers))
-            await asyncio.gather(*(transfer(active[i % len(active)][0], active[i % len(active)][1][i % 5],
+            await batch(*(history(room, peer, samples, expected[room]) for room, peers in active for peer in peers))
+            await batch(*(transfer(active[i % len(active)][0], active[i % len(active)][1][i % 5],
                                             active[i % len(active)][1][(i+1) % 5], fixture, samples)
                                    for i, fixture in enumerate(attachments)))
-            await asyncio.gather(*(d.close() for d in devices))
+            await batch(*(d.close() for d in devices))
             started = time.perf_counter()
-            await asyncio.gather(*(d.open() for d in devices))
+            await batch(*(d.open() for d in devices))
             samples['reconnect'].append((time.perf_counter() - started) * 1000)
             for room, peers in active:
                 for device in peers:
@@ -220,27 +239,27 @@ async def run(origin, room_rows, duration, attachments, tiers, soak_users):
             return
         totals = {key: [] for key in ('send', 'receive', 'history', 'upload', 'download', 'reconnect')}
         soak_rooms = rooms[:soak_users // 5]
-        await asyncio.gather(*(device.close() for _, peers in rooms[soak_users // 5:] for device in peers))
-        await asyncio.gather(*(device.open() for _, peers in soak_rooms for device in peers
+        await batch(*(device.close() for _, peers in rooms[soak_users // 5:] for device in peers))
+        await batch(*(device.open() for _, peers in soak_rooms for device in peers
                                if device.connection is None))
         recent = {room: [] for room, _ in soak_rooms}
         clock = time.monotonic()
         turn = 0
         print(json.dumps({'phase': 'soak_started', 'seconds': duration, 'users': soak_users, 'rooms': len(soak_rooms)}), flush=True)
         while time.monotonic() - clock < duration:
-            ids = await asyncio.gather(*(send_round(room, peers, turn, totals, retries=turn % 10 == 0)
+            ids = await batch(*(send_round(room, peers, turn, totals, retries=turn % 10 == 0)
                                          for room, peers in soak_rooms))
             for (room, _), identifier in zip(soak_rooms, ids):
                 recent[room] = (recent[room] + [identifier])[-10:]
             if turn % 4 == 0:
-                await asyncio.gather(*(history(room, peers[turn % 5], totals, recent[room]) for room, peers in soak_rooms))
+                await batch(*(history(room, peers[turn % 5], totals, recent[room]) for room, peers in soak_rooms))
             if turn and turn % 20 == 0:
                 all_devices = [device for _, peers in soak_rooms for device in peers]
-                await asyncio.gather(*(d.close() for d in all_devices))
+                await batch(*(d.close() for d in all_devices))
                 started = time.perf_counter()
-                await asyncio.gather(*(d.open() for d in all_devices))
+                await batch(*(d.open() for d in all_devices))
                 totals['reconnect'].append((time.perf_counter() - started) * 1000)
-                await asyncio.gather(*(transfer(soak_rooms[i % len(soak_rooms)][0], soak_rooms[i % len(soak_rooms)][1][0],
+                await batch(*(transfer(soak_rooms[i % len(soak_rooms)][0], soak_rooms[i % len(soak_rooms)][1][0],
                                                 soak_rooms[i % len(soak_rooms)][1][1], fixture, totals)
                                        for i, fixture in enumerate(attachments)))
                 for device in all_devices:
@@ -253,9 +272,16 @@ async def run(origin, room_rows, duration, attachments, tiers, soak_users):
                           'rounds': turn, 'stats': {key: metrics(s) for key, s in totals.items()},
                           'result': 'PASS'}), flush=True)
     finally:
-        for _, devices in rooms:
-            await asyncio.gather(*(device.close() for device in devices), return_exceptions=True)
-            await asyncio.gather(*(device.client.aclose() for device in devices), return_exceptions=True)
+        sockets = await asyncio.gather(*(device.close() for device in devices_created), return_exceptions=True)
+        clients = await asyncio.gather(*(device.client.aclose() for device in devices_created), return_exceptions=True)
+        failures = [result for result in (*sockets, *clients) if isinstance(result, BaseException)]
+        if failures:
+            raise BaseExceptionGroup('Load client cleanup failed', failures)
+        pending = asyncio.all_tasks() - {asyncio.current_task()}
+        if pending:
+            raise RuntimeError(f'Load client retained {len(pending)} pending tasks')
+        print(json.dumps({'phase': 'clients_closed', 'clients': len(devices_created), 'pending_tasks': len(pending)}),
+              flush=True)
 
 
 def main():
@@ -285,26 +311,54 @@ def main():
         subprocess.run([sys.executable, *command], cwd=API, env=env, check=True)
     rooms = json.loads(subprocess.check_output([sys.executable, '-c', SEED], cwd=API, env=env,
                                                input=json.dumps(password).encode()))
+    stop_file = directory / 'backend.stop'
+    env['PYTHONPATH'] = str(API)
     with (directory / 'backend.log').open('wb') as log:
         process = subprocess.Popen(
-            [sys.executable, '-m', 'uvicorn', 'app.main:create_app', '--factory', '--host', '127.0.0.1',
-             '--port', str(port), '--ws', 'websockets-sansio', '--no-access-log'], cwd=API, env=env,
+            [sys.executable, str(Path(__file__).with_name('run_day19_backend.py')), str(port), str(stop_file)],
+            cwd=API, env=env,
             stdout=log, stderr=subprocess.STDOUT,
         )
         try:
             wait_for_health(origin, [process])
             (directory / 'backend.pid').write_text(str(process.pid), encoding='ascii')
-            print(json.dumps({'phase': 'health', 'disk_free_bytes': shutil.disk_usage(directory).free}), flush=True)
-            asyncio.run(run(origin, rooms, args.seconds, files(args.video), args.tiers, args.soak_users))
-            with sqlite3.connect(database) as db:
-                assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
-                assert not db.execute('PRAGMA foreign_key_check').fetchall()
-                print(json.dumps({'phase': 'database', 'bytes': database.stat().st_size,
-                                  'messages': db.execute('SELECT count(*) FROM messages').fetchone()[0],
-                                  'result': 'PASS'}), flush=True)
+            print(json.dumps({'phase': 'health', 'port': port, 'disk_free_bytes': shutil.disk_usage(directory).free}), flush=True)
+            callback_errors = []
+            initial_threads = set(threading.enumerate())
+            with asyncio.Runner() as runner:
+                loop = runner.get_loop()
+
+                def report_callback_error(loop, context):
+                    callback_errors.append(context.get('message'))
+                    loop.default_exception_handler(context)
+
+                loop.set_exception_handler(report_callback_error)
+                runner.run(run(origin, rooms, args.seconds, files(args.video), args.tiers, args.soak_users))
+            if callback_errors:
+                raise RuntimeError(f'Load client logged {len(callback_errors)} unhandled loop errors')
+            remaining_threads = set(threading.enumerate()) - initial_threads
+            if remaining_threads:
+                raise RuntimeError(f'Load client retained {len(remaining_threads)} threads')
+            print(json.dumps({'phase': 'runner_closed', 'unhandled_callbacks': len(callback_errors),
+                              'pending_threads': len(remaining_threads)}), flush=True)
         finally:
-            process.terminate()
-            process.wait(timeout=20)
+            stop_file.touch()
+            try:
+                code = process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise
+            if code:
+                raise RuntimeError(f'Load backend stopped with status {code}')
+            print(json.dumps({'phase': 'backend_closed', 'exit_code': code}), flush=True)
+        with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+            assert not db.execute('PRAGMA foreign_key_check').fetchall()
+            print(json.dumps({'phase': 'database', 'bytes': database.stat().st_size,
+                              'messages': db.execute('SELECT count(*) FROM messages').fetchone()[0],
+                              'attachments': db.execute('SELECT count(*) FROM attachments').fetchone()[0],
+                              'result': 'PASS'}), flush=True)
 
 
 if __name__ == '__main__':

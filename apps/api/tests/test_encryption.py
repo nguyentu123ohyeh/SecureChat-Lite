@@ -36,6 +36,10 @@ def test_db_wal_shm_attachments_and_archive_exclude_plaintext(client, credential
     settings = client.app.state.settings
     with closing(sqlite3.connect(settings.sqlite_path)) as keeper:
         assert keeper.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
+        # Keep an actual read snapshot open to retain the WAL even when each app session
+        # closes its physical connection. Inspect both sidecars while writes are retained.
+        keeper.execute('BEGIN')
+        keeper.execute('SELECT count(*) FROM messages').fetchone()
         _, reader, direct, group, first, second, body, path, _ = build_history(client, credentials)
         for suffix in ('', '-wal', '-shm'):
             raw = settings.sqlite_path.with_name(settings.sqlite_path.name + suffix)

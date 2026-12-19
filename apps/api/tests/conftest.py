@@ -13,6 +13,11 @@ from app.core.keyring import generate_keyring
 from app.main import create_app
 
 
+class Credentials(dict):
+    def __repr__(self):
+        return 'Credentials(<redacted>)'
+
+
 @pytest.fixture
 def migration(tmp_path):
     path = tmp_path / "test.sqlite3"
@@ -47,4 +52,4 @@ def credentials(client, monkeypatch):
         "cli", "bootstrap-admin", "--username", "Admin", "--display-name", "Quản trị viên",
     ])
     assert cli.main() == 0
-    return {"username": "admin", "password": password}
+    return Credentials(username="admin", password=password)

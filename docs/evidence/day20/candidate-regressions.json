@@ -1,0 +1,468 @@
+{
+  "timestamp_timezone": "UTC+07:00",
+  "python": "3.14.11",
+  "python_embeddable_sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964",
+  "runner_three_cycles": [
+    {
+      "cycle": 1,
+      "status": "PASS",
+      "stats": {
+        "send": {
+          "n": 30,
+          "p50_ms": 567.91,
+          "p95_ms": 1093.79,
+          "p99_ms": 1116.13
+        },
+        "receive": {
+          "n": 120,
+          "p50_ms": 613.84,
+          "p95_ms": 1149.8,
+          "p99_ms": 1160.98
+        },
+        "history": {
+          "n": 50,
+          "p50_ms": 1146.78,
+          "p95_ms": 1365.75,
+          "p99_ms": 1396.36
+        },
+        "upload": {
+          "n": 3,
+          "p50_ms": 271.48,
+          "p95_ms": 405.25,
+          "p99_ms": 405.25
+        },
+        "download": {
+          "n": 3,
+          "p50_ms": 190.74,
+          "p95_ms": 200.27,
+          "p99_ms": 200.27
+        },
+        "reconnect": {
+          "n": 1,
+          "p50_ms": 219.67,
+          "p95_ms": 219.67,
+          "p99_ms": 219.67
+        }
+      },
+      "clients_closed": {
+        "phase": "clients_closed",
+        "clients": 50,
+        "pending_tasks": 0
+      },
+      "database": {
+        "phase": "database",
+        "bytes": 1052672,
+        "messages": 1233,
+        "attachments": 3,
+        "result": "PASS"
+      }
+    },
+    {
+      "cycle": 2,
+      "status": "PASS",
+      "stats": {
+        "send": {
+          "n": 30,
+          "p50_ms": 647.86,
+          "p95_ms": 1171.21,
+          "p99_ms": 1224.43
+        },
+        "receive": {
+          "n": 120,
+          "p50_ms": 707.65,
+          "p95_ms": 1218.38,
+          "p99_ms": 1277.93
+        },
+        "history": {
+          "n": 50,
+          "p50_ms": 1154.4,
+          "p95_ms": 1458.72,
+          "p99_ms": 1467.99
+        },
+        "upload": {
+          "n": 3,
+          "p50_ms": 247.87,
+          "p95_ms": 374.85,
+          "p99_ms": 374.85
+        },
+        "download": {
+          "n": 3,
+          "p50_ms": 155.34,
+          "p95_ms": 176.47,
+          "p99_ms": 176.47
+        },
+        "reconnect": {
+          "n": 1,
+          "p50_ms": 205.32,
+          "p95_ms": 205.32,
+          "p99_ms": 205.32
+        }
+      },
+      "clients_closed": {
+        "phase": "clients_closed",
+        "clients": 50,
+        "pending_tasks": 0
+      },
+      "database": {
+        "phase": "database",
+        "bytes": 1044480,
+        "messages": 1233,
+        "attachments": 3,
+        "result": "PASS"
+      }
+    },
+    {
+      "cycle": 3,
+      "status": "PASS",
+      "stats": {
+        "send": {
+          "n": 30,
+          "p50_ms": 801.87,
+          "p95_ms": 1733.97,
+          "p99_ms": 1781.12
+        },
+        "receive": {
+          "n": 120,
+          "p50_ms": 906.8,
+          "p95_ms": 1811.96,
+          "p99_ms": 1868.68
+        },
+        "history": {
+          "n": 50,
+          "p50_ms": 1452.62,
+          "p95_ms": 1733.28,
+          "p99_ms": 1755.98
+        },
+        "upload": {
+          "n": 3,
+          "p50_ms": 215.29,
+          "p95_ms": 324.09,
+          "p99_ms": 324.09
+        },
+        "download": {
+          "n": 3,
+          "p50_ms": 199.4,
+          "p95_ms": 270.71,
+          "p99_ms": 270.71
+        },
+        "reconnect": {
+          "n": 1,
+          "p50_ms": 334.56,
+          "p95_ms": 334.56,
+          "p99_ms": 334.56
+        }
+      },
+      "clients_closed": {
+        "phase": "clients_closed",
+        "clients": 50,
+        "pending_tasks": 0
+      },
+      "database": {
+        "phase": "database",
+        "bytes": 1044480,
+        "messages": 1233,
+        "attachments": 3,
+        "result": "PASS"
+      }
+    }
+  ],
+  "nullpool_trial": [
+    {
+      "phase": "health",
+      "port": 62985,
+      "disk_free_bytes": 83474354176
+    },
+    {
+      "phase": "tier",
+      "users": 50,
+      "rooms": 10,
+      "stats": {
+        "send": {
+          "n": 30,
+          "p50_ms": 867.07,
+          "p95_ms": 2072.27,
+          "p99_ms": 2075.15
+        },
+        "receive": {
+          "n": 120,
+          "p50_ms": 1067.73,
+          "p95_ms": 2178.18,
+          "p99_ms": 2209.31
+        },
+        "history": {
+          "n": 50,
+          "p50_ms": 1480.52,
+          "p95_ms": 1707.53,
+          "p99_ms": 1724.09
+        },
+        "upload": {
+          "n": 3,
+          "p50_ms": 380.4,
+          "p95_ms": 433.87,
+          "p99_ms": 433.87
+        },
+        "download": {
+          "n": 3,
+          "p50_ms": 274.16,
+          "p95_ms": 417.46,
+          "p99_ms": 417.46
+        },
+        "reconnect": {
+          "n": 1,
+          "p50_ms": 333.23,
+          "p95_ms": 333.23,
+          "p99_ms": 333.23
+        }
+      },
+      "result": "PASS"
+    },
+    {
+      "phase": "clients_closed",
+      "clients": 50,
+      "pending_tasks": 0
+    },
+    {
+      "phase": "backend_closed",
+      "exit_code": 0
+    },
+    {
+      "phase": "database",
+      "bytes": 1036288,
+      "messages": 1233,
+      "attachments": 3,
+      "result": "PASS"
+    }
+  ],
+  "recovery": [
+    {
+      "phase": "restart",
+      "readback_ms": 4253.74
+    },
+    {
+      "phase": "backup",
+      "elapsed_ms": 2021.92
+    },
+    {
+      "phase": "restore",
+      "readback_ms": 6379.28
+    },
+    {
+      "phase": "rollback",
+      "readback_ms": 9572.67
+    }
+  ],
+  "wal_fixture_retest_passed": true,
+  "e2e": {
+    "chrome": {
+      "observed": [
+        "PASS Day 14 responsive layout, search, clipboard, recall marker, manifest, static cache and offline navigation.",
+        "PASS Day 15 group activity, keyboard mention, private mention badge, pin, filtered search, conversation pin and Saved Messages.",
+        "PASS Day 16 three pins, synchronized unpin, touch mention/menu, simulated keyboard viewport, avatar, library tabs and PDF.",
+        "PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).",
+        "PASS Day 17 multiline input, composition guard and private draft across conversation switches.",
+        "PASS Day 18 touch arbitration, group mute duration, encrypted draft and idempotent recovery.",
+        "Browser restart default mode: /api/auth/me HTTP 401",
+        "Browser restart with session restore enabled: /api/auth/me HTTP 200"
+      ],
+      "stdout_sha256": "4cb2efc857524d775d9ed758aaf3805bfb21b386c9d11f10575cc938f65731d5"
+    },
+    "msedge": {
+      "observed": [
+        "PASS Day 14 responsive layout, search, clipboard, recall marker, manifest, static cache and offline navigation.",
+        "PASS Day 15 group activity, keyboard mention, private mention badge, pin, filtered search, conversation pin and Saved Messages.",
+        "PASS Day 16 three pins, synchronized unpin, touch mention/menu, simulated keyboard viewport, avatar, library tabs and PDF.",
+        "PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport).",
+        "PASS Day 17 multiline input, composition guard and private draft across conversation switches.",
+        "PASS Day 18 touch arbitration, group mute duration, encrypted draft and idempotent recovery.",
+        "Browser restart default mode: /api/auth/me HTTP 401",
+        "Browser restart with session restore enabled: /api/auth/me HTTP 200"
+      ],
+      "stdout_sha256": "4cb2efc857524d775d9ed758aaf3805bfb21b386c9d11f10575cc938f65731d5"
+    },
+    "webkit": {
+      "observed": [
+        "PASS login/reload, Member admin denial, emoji, time/date, reply/edit, offline reconnect, forward/hide/recall (desktop and mobile viewport)."
+      ],
+      "stdout_sha256": "109f1ef5747876add00c8a46c57a3e1fa608814a241a2170eabfd2c169ab8bc3"
+    }
+  },
+  "control_database_pool_results": {
+    "first_runner": "history ReadError",
+    "shorter_client_keepalive": "history ReadTimeout",
+    "python_3_14_11": "history ReadTimeout"
+  },
+  "backend_regression": {
+    "status": "PASS",
+    "cases": 193,
+    "log_sha256": "1357d381982e0b156b76635ff98fe0d51fd42918178009c8e36ac2a4216ad601"
+  },
+  "runner_final_regression": {
+    "status": "PASS",
+    "cases": 4,
+    "log_sha256": "85d7891aff90406e36d2256fff4515b5f3e1c47710308ea7254b384e51158cd7",
+    "cycles": [
+      {
+        "cycle": 1,
+        "status": "PASS",
+        "stats": {
+          "send": {
+            "n": 30,
+            "p50_ms": 960.5,
+            "p95_ms": 1727.55,
+            "p99_ms": 1974.16
+          },
+          "receive": {
+            "n": 120,
+            "p50_ms": 1032.4,
+            "p95_ms": 1810.67,
+            "p99_ms": 2033.96
+          },
+          "history": {
+            "n": 50,
+            "p50_ms": 1389.77,
+            "p95_ms": 1642.25,
+            "p99_ms": 1651.51
+          },
+          "upload": {
+            "n": 3,
+            "p50_ms": 256.86,
+            "p95_ms": 359.65,
+            "p99_ms": 359.65
+          },
+          "download": {
+            "n": 3,
+            "p50_ms": 227.82,
+            "p95_ms": 295.77,
+            "p99_ms": 295.77
+          },
+          "reconnect": {
+            "n": 1,
+            "p50_ms": 293.25,
+            "p95_ms": 293.25,
+            "p99_ms": 293.25
+          }
+        },
+        "clients_closed": {
+          "phase": "clients_closed",
+          "clients": 50,
+          "pending_tasks": 0
+        },
+        "database": {
+          "phase": "database",
+          "bytes": 1036288,
+          "messages": 1233,
+          "attachments": 3,
+          "result": "PASS"
+        }
+      },
+      {
+        "cycle": 2,
+        "status": "PASS",
+        "stats": {
+          "send": {
+            "n": 30,
+            "p50_ms": 942.9,
+            "p95_ms": 1845.8,
+            "p99_ms": 2102.2
+          },
+          "receive": {
+            "n": 120,
+            "p50_ms": 1052.1,
+            "p95_ms": 1909.37,
+            "p99_ms": 2204.12
+          },
+          "history": {
+            "n": 50,
+            "p50_ms": 1518.23,
+            "p95_ms": 1839.14,
+            "p99_ms": 1887.19
+          },
+          "upload": {
+            "n": 3,
+            "p50_ms": 277.96,
+            "p95_ms": 491.89,
+            "p99_ms": 491.89
+          },
+          "download": {
+            "n": 3,
+            "p50_ms": 181.86,
+            "p95_ms": 385.24,
+            "p99_ms": 385.24
+          },
+          "reconnect": {
+            "n": 1,
+            "p50_ms": 308.08,
+            "p95_ms": 308.08,
+            "p99_ms": 308.08
+          }
+        },
+        "clients_closed": {
+          "phase": "clients_closed",
+          "clients": 50,
+          "pending_tasks": 0
+        },
+        "database": {
+          "phase": "database",
+          "bytes": 1028096,
+          "messages": 1233,
+          "attachments": 3,
+          "result": "PASS"
+        }
+      },
+      {
+        "cycle": 3,
+        "status": "PASS",
+        "stats": {
+          "send": {
+            "n": 30,
+            "p50_ms": 534.58,
+            "p95_ms": 1094.46,
+            "p99_ms": 1178.89
+          },
+          "receive": {
+            "n": 120,
+            "p50_ms": 594.29,
+            "p95_ms": 1128.85,
+            "p99_ms": 1216.17
+          },
+          "history": {
+            "n": 50,
+            "p50_ms": 722.68,
+            "p95_ms": 867.05,
+            "p99_ms": 879.73
+          },
+          "upload": {
+            "n": 3,
+            "p50_ms": 125.96,
+            "p95_ms": 223.43,
+            "p99_ms": 223.43
+          },
+          "download": {
+            "n": 3,
+            "p50_ms": 98.66,
+            "p95_ms": 172.93,
+            "p99_ms": 172.93
+          },
+          "reconnect": {
+            "n": 1,
+            "p50_ms": 138.45,
+            "p95_ms": 138.45,
+            "p99_ms": 138.45
+          }
+        },
+        "clients_closed": {
+          "phase": "clients_closed",
+          "clients": 50,
+          "pending_tasks": 0
+        },
+        "database": {
+          "phase": "database",
+          "bytes": 1040384,
+          "messages": 1233,
+          "attachments": 3,
+          "result": "PASS"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "tls": "TLSv1.3",
+  "alpn": "http/1.1",
+  "certificate_expires_gmt": "Dec 25 15:11:17 2026 GMT",
+  "release": {
+    "revision": "6936e6e502be504868878d41ff76d2ba9721d466",
+    "schema": "0011_notification_controls"
+  },
+  "authenticated_wss": "PASS"
+}

@@ -4,6 +4,7 @@ from pathlib import Path
 from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.services.messaging import fold
@@ -14,10 +15,14 @@ def build_engine(settings: Settings) -> Engine:
     if url.get_backend_name() != "sqlite":
         return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
-    if url.database and url.database != ":memory:":
+    file_database = bool(url.database and url.database != ":memory:")
+    if file_database:
         Path(url.database).parent.mkdir(parents=True, exist_ok=True)
 
-    engine = create_engine(url, connect_args={"check_same_thread": False}, hide_parameters=True)
+    # Requests release their SQLite connection when the session closes. A bounded pool
+    # can block the same workers that need to complete requests holding its connections.
+    pool_options = {"poolclass": NullPool} if file_database else {}
+    engine = create_engine(url, connect_args={"check_same_thread": False}, hide_parameters=True, **pool_options)
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _record):

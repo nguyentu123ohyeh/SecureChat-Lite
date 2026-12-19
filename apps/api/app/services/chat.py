@@ -92,15 +92,19 @@ def not_hidden(message_id, user_id):
     ).exists()
 
 
-def visible_message(db: Session, member: ConversationMember, message_id: UUID,
-                    *, include_recalled: bool = False) -> Message | None:
-    return db.scalar(select(Message).join(Conversation, Conversation.id == Message.conversation_id).where(
-        Message.id == message_id, Message.conversation_id == member.conversation_id,
+def visible_message_query(query, member: ConversationMember, *, include_recalled: bool = False):
+    return query.join(Conversation, Conversation.id == Message.conversation_id).where(
+        Message.conversation_id == member.conversation_id,
         include_recalled or Message.deleted_at.is_(None),
         not_hidden(Message.id, member.user_id),
         or_(Conversation.type == "direct", in_membership_period(Message.conversation_id, member.user_id, Message.created_at)),
-    ))
+    )
 
+
+def visible_message(db: Session, member: ConversationMember, message_id: UUID,
+                    *, include_recalled: bool = False) -> Message | None:
+    query = select(Message).where(Message.id == message_id)
+    return db.scalar(visible_message_query(query, member, include_recalled=include_recalled))
 
 def require_visible(db: Session, member: ConversationMember, message_id: UUID,
                     *, include_recalled: bool = False) -> Message:
@@ -129,14 +133,16 @@ def message_metadata(db: Session, ids, viewer_id: UUID | None):
 
 
 def message_response(db: Session, message: Message, sender: User, viewer_id: UUID | None = None,
-                     *, metadata=None, member=None) -> MessageResponse:
+                     *, metadata=None, member=None, reply_previews=None) -> MessageResponse:
     if message.deleted_at is not None:
         return MessageResponse(
             id=message.id, conversation_id=message.conversation_id, sender=Person.model_validate(sender),
             content="", created_at=message.created_at, edited_at=None, recalled=True,
         )
     reply = None
-    if message.reply_to_id:
+    if reply_previews is not None:
+        reply = reply_previews.get(message.reply_to_id)
+    elif message.reply_to_id:
         member = member or membership(db, message.conversation_id, viewer_id or sender.id)
         original = visible_message(db, member, message.reply_to_id) if member else None
         if original:
@@ -276,13 +282,33 @@ def history_rows(db: Session, member: ConversationMember, before: UUID | None, l
     return db.execute(query).all()
 
 
+def history_reply_previews(db: Session, member: ConversationMember, rows) -> dict[UUID, ReplyPreview]:
+    targets = {message.reply_to_id for message, _ in rows if message.reply_to_id and message.deleted_at is None}
+    if not targets:
+        return {}
+    query = (
+        select(Message.id, Message.conversation_id, Message.content, User)
+        .join(User, User.id == Message.sender_id)
+        .where(Message.id.in_(targets))
+    )
+    authorized = db.execute(visible_message_query(query, member))
+    keys = db.info['data_keys']
+    return {
+        identifier: ReplyPreview(id=identifier, sender=Person.model_validate(sender),
+                                 content=open_message(keys, identifier, conversation, content)[:240])
+        for identifier, conversation, content, sender in authorized
+    }
+
+
 def history(db: Session, member: ConversationMember, before: UUID | None, limit: int,
             *, include_recalled: bool = False, include_events: bool = False) -> MessagePage:
     rows = history_rows(db, member, before, limit, include_recalled=include_recalled, include_events=include_events)
-    info = message_metadata(db, [row[0].id for row in rows[:limit]], member.user_id)
+    page = rows[:limit]
+    info = message_metadata(db, [message.id for message, _ in page], member.user_id)
+    reply_previews = history_reply_previews(db, member, page)
     return MessagePage(
-        items=[message_response(db, message, user, member.user_id, metadata=info[message.id], member=member)
-               for message, user in reversed(rows[:limit])],
+        items=[message_response(db, message, user, member.user_id, metadata=info[message.id], reply_previews=reply_previews)
+               for message, user in reversed(page)],
         next_before=rows[limit - 1][0].id if len(rows) > limit else None,
     )
 

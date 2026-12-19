@@ -22,3 +22,9 @@ Ngày 18/12, candidate SQLite kết hợp đạt 100 phiên trong hai lượt ng
 Gói candidate tại `.verification/day19/production/securechat-day19-candidate.zip`, SHA-256 `869e75cb758fd9d8b6c894209279eb60151793df9a438c2454fc1f50d5c6520a`. Tạo từ bộ ứng dụng bất biến bằng `scripts/package_day19_production.py`. Gói chỉ có mã ứng dụng, migration, phụ thuộc khai báo và frontend. Gói đã qua smoke local và Linux cách ly với cấu hình production, health đạt, API docs tắt và cơ sở dữ liệu trống. Bằng chứng `production-candidate-check.log` và `linux-toolchain.log`. Đây là artifact chuẩn bị cho review.
 
 [Rà soát bảo mật](FINAL_SECURITY_AUDIT.md) · [Kiểm thử tải](FINAL_LOAD_TEST_REPORT.md) · [Hướng dẫn triển khai](PRODUCTION_DEPLOYMENT_GUIDE.md) · [Phục hồi](DISASTER_RECOVERY_GUIDE.md).
+
+## Day 20 · Phạm vi và quyết định hiện hành
+
+**NO-GO production.** Phạm vi hiện hành là 50 người dùng đồng thời trên SQLite. Các số liệu 100 của Day 19 giữ làm bằng chứng lịch sử. Day 20 yêu cầu E2EE thực sự. Backend hiện hành giải mã được dữ liệu, còn ứng viên E2EE chưa build hoặc tích hợp. Candidate SQLite và tối ưu reply chỉ được nhận sau khi đạt kiểm thử tương ứng. Các cổng còn lại gồm p95 ổn định qua 5 lượt, soak và shutdown, cảnh báo đã giao, restore trên máy thay thế, xác minh reboot khi có duyệt và các ca thiết bị thật liên quan.
+
+[Báo cáo Day 20](DAY20_REPORT.md) · [Checklist thiết bị và vận hành](DAY20_CHECKLIST.docx)

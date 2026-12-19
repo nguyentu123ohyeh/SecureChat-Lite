@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium } from 'playwright-core'
+import { chromium, webkit } from 'playwright-core'
 
 // The runner sends synthetic credentials through stdin. Keep them out of browser traces and logs.
 const fixture = JSON.parse(readFileSync(0, 'utf8'))
-const launch = { channel: fixture.browser ?? 'chrome', headless: true }
-const browser = await chromium.launch(launch)
+const isWebKit = fixture.browser === 'webkit'
+const launch = isWebKit ? { headless: true } : { channel: fixture.browser ?? 'chrome', headless: true }
+const browser = await (isWebKit ? webkit : chromium).launch(launch)
 let stage = 'startup'
 const timeout = 16000
 const timeline = page => page.getByRole('region', { name: 'Dòng tin nhắn' })

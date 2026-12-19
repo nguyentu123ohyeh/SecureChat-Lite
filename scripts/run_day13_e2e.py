@@ -149,7 +149,9 @@ with Session(build_engine(settings)) as db:
             subprocess.run([python, '-c', seed], cwd=API, env=env, check=True,
                            input=json.dumps([direct['id'], ids[0]]).encode())
         with tempfile.TemporaryDirectory(prefix='browser-', dir=directory) as profiles:
-            fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser, 'profiles': profiles}
+            fixture = {'url': origin + '/', 'accounts': accounts, 'group': group, 'browser': browser}
+            if browser != 'webkit':
+                fixture['profiles'] = profiles
             fixture['day14'] = day14 or day15
             fixture['day15'] = day15
             fixture['day17'] = day17
@@ -194,7 +196,7 @@ with Session(build_engine(settings)) as db:
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--browser', choices=('chrome', 'msedge'), default='chrome')
+    parser.add_argument('--browser', choices=('chrome', 'msedge', 'webkit'), default='chrome')
     parser.add_argument('--dist', type=Path, default=WEB / 'dist')
     parser.add_argument('--day14', action='store_true')
     parser.add_argument('--day15', action='store_true')
