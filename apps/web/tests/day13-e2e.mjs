@@ -50,6 +50,22 @@ async function send(page, value) {
   await button(page, 'Gửi tin nhắn').click()
 }
 
+async function loseNextSendResponse(page) {
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (input, options) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href)
+      if (options?.method !== 'POST' || !/^\/api\/conversations\/[^/]+\/messages$/.test(url.pathname)) {
+        return original(input, options)
+      }
+      window.fetch = original
+      const committed = await original(input, options)
+      if (committed.status !== 201) return committed
+      throw new TypeError('Synthetic lost response after a successful commit')
+    }
+  })
+}
+
 async function verifyRestart(restore) {
   const profile = join(fixture.profiles, restore ? 'restore' : 'default')
   const preferences = join(profile, 'Default')
@@ -106,7 +122,7 @@ async function verifyDeviceDrafts(b) {
   await editor(b).clear()
 }
 
-async function runRegression(a, b, desktop) {
+async function runRegression(a, b, desktop, mobile) {
   const sessionCookie = (await desktop.cookies()).find(cookie => cookie.name === 'securechat_session')
   assert.equal(sessionCookie?.expires, -1)
   await a.reload()
@@ -139,7 +155,7 @@ async function runRegression(a, b, desktop) {
       document.documentElement.clientWidth))
     await button(b, 'Quay lại hội thoại').click()
     await openConversation(b, fixture.accounts[0].label)
-    await desktop.grantPermissions(['clipboard-read', 'clipboard-write'])
+    if (!isWebKit) await desktop.grantPermissions(['clipboard-read', 'clipboard-write'])
   }
 
   stage = 'emoji, time, reply and edit'
@@ -171,18 +187,24 @@ async function runRegression(a, b, desktop) {
     await search.getByRole('searchbox').fill('nội dung đã sửa')
     await button(search, 'Tìm').click()
     await search.getByRole('button').filter({ hasText: 'Nội dung đã sửa' }).click()
+    if (isWebKit) {
+      // WebKit permits writes during the click but exposes no test permission for reading.
+      await a.evaluate(() => {
+        const original = navigator.clipboard.writeText.bind(navigator.clipboard)
+        navigator.clipboard.writeText = async text => {
+          await original(text)
+          window.lastSuccessfulClipboardWrite = text
+        }
+      })
+    }
     await menu(a, 'Nội dung đã sửa', 'Sao chép', true)
-    assert.equal(await a.evaluate(() => navigator.clipboard.readText()), 'Nội dung đã sửa')
+    await a.getByRole('status').filter({ hasText: 'Đã sao chép tin nhắn.' }).waitFor({ timeout })
+    assert.equal(await a.evaluate(webkit => webkit
+      ? window.lastSuccessfulClipboardWrite : navigator.clipboard.readText(), isWebKit), 'Nội dung đã sửa')
     stage = 'Day 14 retry without duplication'
-    const sendRoute = url => /^\/api\/conversations\/[^/]+\/messages$/.test(url.pathname)
-    await a.route(sendRoute, async route => {
-      if (route.request().method() !== 'POST') { await route.fallback(); return }
-      await route.fetch()
-      await route.abort()
-    })
+    await loseNextSendResponse(a)
     await send(a, 'Đã gửi một lần sau khi thử lại')
     await button(a, 'Gửi lại').waitFor({ timeout })
-    await a.unroute(sendRoute)
     await button(a, 'Gửi lại').click()
     await a.getByRole('status').filter({ hasText: 'Đã gửi tin nhắn.' }).waitFor({ timeout })
     await see(b, 'Đã gửi một lần sau khi thử lại')
@@ -440,17 +462,9 @@ async function runRegression(a, b, desktop) {
 
     stage = 'Day 18 committed send recovery does not duplicate'
     const pending = 'Tin Day 18 đã gửi nhưng trình duyệt mất phản hồi'
-    const path = /\/api\/conversations\/[^/]+\/messages$/
-    const lostResponse = async route => {
-      if (route.request().method() !== 'POST') { await route.continue(); return }
-      const saved = await route.fetch()
-      assert.equal(saved.status(), 201)
-      await route.abort()
-    }
-    await b.route(path, lostResponse)
+    await loseNextSendResponse(b)
     await send(b, pending)
     await button(b, 'Gửi lại').waitFor({ timeout })
-    await b.unroute(path, lostResponse)
     await b.reload()
     await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text, pending)
     await button(b, 'Gửi tin nhắn').click()
@@ -501,7 +515,7 @@ try {
       })
     })
     console.log('PASS device draft restore, legacy migration and logout cleanup.')
-  } else await runRegression(a, b, desktop)
+  } else await runRegression(a, b, desktop, mobile)
 } catch (error) {
   console.error(`FAIL ${stage} (${error.name}).`)
   if (!/login|startup/.test(stage)) {
