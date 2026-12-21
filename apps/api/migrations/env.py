@@ -3,7 +3,7 @@ from alembic import context
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.session import build_engine
-from app.models import account, attachment, audit, chat, messaging, push  # noqa: F401
+from app.models import account, attachment, audit, chat, device, messaging, push  # noqa: F401
 
 settings = context.config.attributes.get("settings") or Settings()
 

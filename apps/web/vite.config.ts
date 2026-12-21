@@ -13,8 +13,11 @@ const previewSecurity = {
     const sockets = `ws://127.0.0.1:${server.config.preview.port ?? 4173}`
     server.middlewares.use((request, response, next) => {
       if (!request.url?.startsWith('/api/')) {
+        const mlsWorker = process.env.SECURECHAT_E2EE_CIPHERTEXT_RELAY === 'true'
+          && request.url === '/securechat-test-mls/openMlsWorker.mjs'
         response.setHeader('Content-Security-Policy', [
-          "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'",
+          "default-src 'none'", mlsWorker ? "script-src 'self' 'wasm-unsafe-eval'" : "script-src 'self'",
+          "style-src 'self'", "img-src 'self'",
           `connect-src 'self' ${sockets}`, "object-src 'none'", "frame-ancestors 'none'",
           "base-uri 'none'", "form-action 'self'", "media-src 'self'",
           "worker-src 'self'", "manifest-src 'self'",

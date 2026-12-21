@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { request } from '../services/auth'
 import { hasDrafts } from '../services/drafts'
 import { GroupDialog } from './GroupDialog'
+import { EncryptionDevices } from './EncryptionDevices'
 
 interface InstallPrompt extends Event {
   prompt(): Promise<{ outcome: 'accepted' | 'dismissed' }>
@@ -92,7 +93,7 @@ function keyBytes(key: string) {
 type PushSettings = { public_key: string | null; enabled: boolean }
 type PreviewMode = 'generic' | 'sender' | 'content'
 
-export function AppOptions({ onClose }: { onClose: () => void }) {
+export function AppOptions({ accountId, onClose }: { accountId: string; onClose: () => void }) {
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
   const [active, setActive] = useState(false)
   const [deviceSubscription, setDeviceSubscription] = useState<PushSubscription | null>(null)
@@ -287,6 +288,7 @@ export function AppOptions({ onClose }: { onClose: () => void }) {
         localStorage.setItem('securechat-notification-sound', event.target.checked ? 'on' : 'off')
       }} /> Âm thanh thông báo</label>
       {status && <p role="status">{status}</p>}
+      <EncryptionDevices accountId={accountId} />
       <details>
         <summary>Thông tin phiên bản và chẩn đoán</summary>
         <p>Frontend · {import.meta.env.VITE_RELEASE_ID || 'development'}</p>

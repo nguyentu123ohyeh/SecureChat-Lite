@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     data_key_file: Path | None = None
     backup_key_file: Path | None = None
     push_key_file: Path | None = None
+    e2ee_device_enrollment: bool = False
+    e2ee_ciphertext_relay: bool = False
     attachment_scanning: Literal['disabled', 'required'] = 'disabled'
     clamav_socket: Path | None = None
     clamav_timeout_seconds: Annotated[int, Field(ge=1, le=120)] = 30
@@ -44,6 +46,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
+        if self.e2ee_ciphertext_relay and not self.e2ee_device_enrollment:
+            raise ValueError('The ciphertext relay requires device enrollment')
         if self.attachment_scanning == 'required' and (
             self.clamav_socket is None or not self.clamav_socket.is_absolute()
         ):

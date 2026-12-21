@@ -490,7 +490,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         )}
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
-      {appOptions && <AppOptions onClose={() => setAppOptions(false)} />}
+      {appOptions && <AppOptions accountId={account.id} onClose={() => setAppOptions(false)} />}
       {globalSearch && <MessageSearch conversations={conversations.filter(item => item.id !== saved)}
         onClose={() => setGlobalSearch(false)} onAuthError={chat.handleAuthError}
         onConversation={id => { setGlobalSearch(false); navigate(id) }}

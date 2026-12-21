@@ -18,6 +18,8 @@ from app.api.attachments import router as attachments_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.chat_limits import ChatBodyLimit
+from app.api.devices import router as devices_router
+from app.api.encrypted_events import router as encrypted_events_router
 from app.api.groups import router as groups_router
 from app.api.messaging import router as messaging_router
 from app.api.push import router as push_router
@@ -37,7 +39,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0011_notification_controls'
+SCHEMA_REVISION = '0012_encryption_devices'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -181,6 +183,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({'revision': revision, 'schema': SCHEMA_REVISION}, headers={'Cache-Control': 'no-store'})
 
     app.include_router(auth_router, prefix="/api")
+    app.include_router(devices_router, prefix="/api")
+    app.include_router(encrypted_events_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
     app.include_router(push_router, prefix="/api")
