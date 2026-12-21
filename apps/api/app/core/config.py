@@ -46,6 +46,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
+        if self.environment == 'production' and (self.e2ee_device_enrollment or self.e2ee_ciphertext_relay):
+            raise ValueError('Experimental encryption endpoints are limited to the lab')
         if self.e2ee_ciphertext_relay and not self.e2ee_device_enrollment:
             raise ValueError('The ciphertext relay requires device enrollment')
         if self.attachment_scanning == 'required' and (

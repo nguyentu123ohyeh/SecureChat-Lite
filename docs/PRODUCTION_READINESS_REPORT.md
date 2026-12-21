@@ -1,6 +1,10 @@
 # Đánh giá sẵn sàng production · SecureChat Lite
 
-**NO-GO production theo [nghiệm thu Day 21](DAY21_REPORT.md).** Phạm vi là SQLite, 50 người dùng đồng thời. Biên bản Day 19 và Day 20 bên dưới là bằng chứng lịch sử.
+**NO-GO production theo [nghiệm thu Day 22](DAY22_REPORT.md).** Phạm vi là SQLite, 50 người dùng đồng thời. Biên bản Day 19 đến Day 21 là bằng chứng cho các bản đã kiểm.
+
+## Phạm vi hiện hành Day 22
+
+Đã kiểm ciphertext qua API SecureChat trong lab và đã xác minh restore mới trên VPS. Cổng E2EE còn mở cho luồng người dùng, lưu state MLS, tệp và kiểm thử thiết bị thật. p95 staging qua HTTP/2 đạt 2/5 lượt. Gói ứng dụng ổn định đã tách khỏi migration E2EE. Reboot vẫn chờ khung bảo trì được duyệt.
 
 ## Phạm vi hiện hành Day 21
 

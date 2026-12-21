@@ -7,6 +7,7 @@ const browser = fixture.browser === 'webkit'
   ? await webkit.launch({ headless: true })
   : await chromium.launch({ channel: fixture.browser, headless: true })
 const route = '/api/auth/encryption-devices'
+let phase = 'login'
 
 async function activate(locator) {
   if (fixture.browser !== 'webkit') { await locator.click(); return }
@@ -26,7 +27,7 @@ async function login(page, account) {
 }
 
 async function options(page) {
-  await page.bringToFront()
+  if (fixture.browser !== 'webkit') await page.bringToFront()
   await activate(page.getByRole('button', { name: 'Ứng dụng và thông báo' }))
   const dialog = page.locator('dialog').filter({ has: page.locator('.app-options') })
   try {
@@ -226,15 +227,19 @@ async function verifyGroup(alice, bob) {
 try {
   const alice = await browser.newPage()
   await login(alice, fixture.accounts[0])
+  phase = 'first device registration'
   await enroll(alice, await options(alice))
   const [first] = await list(alice)
   await alice.reload()
+  phase = 'reload device registration'
   const aliceDialog = await options(alice)
   await aliceDialog.getByText('Thiết bị này', { exact: true }).waitFor()
   assert.deepEqual(await list(alice), [first])
   const bob = await browser.newPage()
   await login(bob, fixture.accounts[1])
+  phase = 'direct ciphertext relay'
   if (fixture.relay) await verifyRelay(alice, bob)
+  phase = 'second device registration'
   const second = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await login(second, fixture.accounts[0])
   await enroll(second, await options(second))
@@ -244,7 +249,9 @@ try {
   assert.ok((await list(bob)).every(device => device.revoked_at !== null))
   assert.equal(await bob.evaluate(async url => (await fetch(url, { method: 'POST' })).status,
     route + '/' + first.id + '/revoke'), 404)
+  phase = 'group ciphertext relay'
   if (fixture.relay) await verifyGroup(alice, bob)
+  phase = 'device revocation'
   await second.reload()
   const secondDialog = await options(second)
   const firstRow = secondDialog.getByRole('listitem').filter({ hasText: first.signing_key.match(/.{1,8}/g).join(' ') })
@@ -255,6 +262,9 @@ try {
   await alice.reload()
   await (await options(alice)).getByRole('button', { name: 'Đăng ký thiết bị này' }).waitFor()
   console.log(`PASS authenticated device enrollment, persistence, account isolation and revocation · ${fixture.browser}`)
+} catch (error) {
+  console.error(`FAIL ${phase} · ${fixture.browser}`)
+  throw error
 } finally {
   await browser.close()
 }

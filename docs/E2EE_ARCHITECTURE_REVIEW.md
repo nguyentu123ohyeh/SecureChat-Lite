@@ -1,5 +1,7 @@
 # Đánh giá kiến trúc E2EE · Day 19
 
+Tiến độ tích hợp, cờ thử nghiệm và kế hoạch migration hiện hành nằm trong [tài liệu Day 22](DAY22_E2EE_MIGRATION.md).
+
 **Hiện trạng: FAIL theo yêu cầu E2EE.** Đề án dưới đây cần phê duyệt của chủ dữ liệu và kiểm toán độc lập trước khi triển khai. Staging vẫn dùng `6936e6e`.
 
 | Dữ liệu | Bảo vệ hiện tại và giới hạn |

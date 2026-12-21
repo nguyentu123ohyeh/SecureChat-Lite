@@ -3,6 +3,10 @@ from uuid import uuid4
 
 from alembic import command
 from nacl.signing import SigningKey
+from pydantic import ValidationError
+import pytest
+
+from app.core.config import Settings
 
 from test_attachments import pdf_bytes, sent_file, upload
 from test_chat import send, start_direct
@@ -26,6 +30,13 @@ def proof(client, key=None, device=None):
 def test_device_enrollment_requires_flag(participants):
     _, alice, _ = participants
     assert alice.get(ROUTE).status_code == 404
+
+
+def test_experimental_encryption_settings_fail_closed():
+    with pytest.raises(ValidationError, match='limited to the lab'):
+        Settings(_env_file=None, environment='production', e2ee_device_enrollment=True)
+    with pytest.raises(ValidationError, match='requires device enrollment'):
+        Settings(_env_file=None, e2ee_ciphertext_relay=True)
 
 
 def test_device_enrollment_is_account_bound_and_revocation_is_permanent(participants, monkeypatch):
