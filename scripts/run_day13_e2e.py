@@ -57,7 +57,7 @@ def wait_for_health(origin: str, processes: list[subprocess.Popen]) -> None:
 
 def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day16: bool = False,
         day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None,
-        day18: bool = False, timeline_priority: bool = False) -> int:
+        day18: bool = False, timeline_priority: bool = False, device_drafts: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -157,6 +157,7 @@ with Session(build_engine(settings)) as db:
             if browser != 'webkit':
                 fixture['profiles'] = profiles
             fixture['day14'] = day14 or day15
+            fixture['deviceDrafts'] = device_drafts
             fixture['day15'] = day15
             fixture['day17'] = day17
             fixture['day18'] = day18
@@ -212,10 +213,11 @@ if __name__ == '__main__':
     parser.add_argument('--benchmark', action='store_true')
     parser.add_argument('--upgrade-from', type=Path)
     parser.add_argument('--timeline-priority', action='store_true')
+    parser.add_argument('--device-drafts', action='store_true')
     options = parser.parse_args()
     raise SystemExit(run(options.browser, options.dist.resolve(), options.day14,
                          options.day15 or options.day16 or options.day17 or options.day18,
                          options.day16 or options.day17 or options.day18,
                          options.day17 or options.day18, options.soak, options.benchmark,
                          options.upgrade_from.resolve() if options.upgrade_from else None, options.day18,
-                         options.timeline_priority))
+                         options.timeline_priority, options.device_drafts))

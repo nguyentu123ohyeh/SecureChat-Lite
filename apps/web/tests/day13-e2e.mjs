@@ -69,15 +69,44 @@ async function verifyRestart(restore) {
   } finally { await second.close() }
 }
 
-try {
-  const desktop = await browser.newContext({ timezoneId: 'Asia/Bangkok' })
-  const mobile = await browser.newContext({
-    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Bangkok',
-  })
-  const a = await desktop.newPage()
-  const b = await mobile.newPage()
-  stage = 'login and reload'
-  await Promise.all([login(a, fixture.accounts[0]), login(b, fixture.accounts[1])])
+async function verifyDeviceDrafts(b) {
+  stage = 'Day 18 encrypted draft reload'
+  const draft = 'Bản nháp mã hóa Day 18'
+  const draftKeyRequests = []
+  b.on('request', request => { if (new URL(request.url()).pathname === '/api/auth/draft-key') draftKeyRequests.push(request) })
+  await editor(b).fill(draft)
+  await b.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v2:')))
+  assert.ok(await b.evaluate(text => Object.keys(localStorage).filter(k => k.startsWith('securechat-draft:v2:'))
+    .every(k => !localStorage.getItem(k).includes(text)), draft))
+  await b.reload()
+  await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text, draft)
+  assert.equal(draftKeyRequests.length, 0)
+  const legacyDraft = 'Bản nháp có trước khi nâng cấp'
+  await b.evaluate(async text => {
+    const prefix = 'securechat-draft:v2:'
+    const name = Object.keys(localStorage).find(key => key.startsWith(prefix))
+    const id = name.slice(prefix.length)
+    const response = await fetch('/api/auth/draft-key', { cache: 'no-store' })
+    const { key: hex } = await response.json()
+    const encoder = new TextEncoder()
+    const key = await crypto.subtle.importKey('raw',
+      Uint8Array.from(hex.match(/../g), byte => parseInt(byte, 16)), 'AES-GCM', false, ['encrypt'])
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encoder.encode(id) },
+      key, encoder.encode(JSON.stringify({ text })))
+    localStorage.setItem('securechat-draft:v1:' + id, JSON.stringify({
+      iv: Array.from(iv), data: Array.from(new Uint8Array(data)),
+    }))
+    localStorage.removeItem(name)
+  }, legacyDraft)
+  await b.reload()
+  await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text &&
+    Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v2:')) &&
+    !Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v1:')), legacyDraft)
+  await editor(b).clear()
+}
+
+async function runRegression(a, b, desktop) {
   const sessionCookie = (await desktop.cookies()).find(cookie => cookie.name === 'securechat_session')
   assert.equal(sessionCookie?.expires, -1)
   await a.reload()
@@ -407,15 +436,7 @@ try {
     await b.waitForFunction(() => [...document.querySelectorAll('select')].some(field => field.value === 'timed'))
     await button(b, 'Đóng thông tin nhóm').click()
 
-    stage = 'Day 18 encrypted draft reload'
-    const draft = 'Bản nháp mã hóa Day 18'
-    await editor(b).fill(draft)
-    await b.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v1:')))
-    assert.ok(await b.evaluate(text => Object.keys(localStorage).filter(k => k.startsWith('securechat-draft:v1:'))
-      .every(k => !localStorage.getItem(k).includes(text)), draft))
-    await b.reload()
-    await b.waitForFunction(text => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === text, draft)
-    await editor(b).clear()
+    await verifyDeviceDrafts(b)
 
     stage = 'Day 18 committed send recovery does not duplicate'
     const pending = 'Tin Day 18 đã gửi nhưng trình duyệt mất phản hồi'
@@ -444,6 +465,43 @@ try {
     stage = 'browser restart with restore'
     await verifyRestart(true)
   }
+}
+
+try {
+  const desktop = await browser.newContext({ timezoneId: 'Asia/Bangkok' })
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, timezoneId: 'Asia/Bangkok',
+  })
+  const a = await desktop.newPage()
+  const b = await mobile.newPage()
+  stage = 'login and reload'
+  await Promise.all([login(a, fixture.accounts[0]), login(b, fixture.accounts[1])])
+  if (fixture.deviceDrafts) {
+    await openConversation(b, fixture.group)
+    await verifyDeviceDrafts(b)
+    stage = 'device drafts logout erases persisted state'
+    await editor(b).fill('Synthetic logout draft')
+    await b.waitForFunction(() => Object.keys(localStorage).some(k => k.startsWith('securechat-draft:v2:')))
+    await b.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }).then(response => {
+      if (response.status !== 204) throw new Error('Logout failed')
+    }))
+    await b.reload()
+    await b.getByLabel('Tên đăng nhập').waitFor({ timeout })
+    await b.waitForFunction(async () => {
+      if (Object.keys(localStorage).some(k => k.startsWith('securechat-draft:'))) return false
+      return new Promise((resolve, reject) => {
+        const opening = indexedDB.open('securechat-device-drafts', 1)
+        opening.onerror = () => reject(opening.error)
+        opening.onsuccess = () => {
+          const database = opening.result
+          const count = database.transaction('keys').objectStore('keys').count()
+          count.onsuccess = () => { database.close(); resolve(count.result === 0) }
+          count.onerror = () => { database.close(); reject(count.error) }
+        }
+      })
+    })
+    console.log('PASS device draft restore, legacy migration and logout cleanup.')
+  } else await runRegression(a, b, desktop)
 } catch (error) {
   console.error(`FAIL ${stage} (${error.name}).`)
   if (!/login|startup/.test(stage)) {

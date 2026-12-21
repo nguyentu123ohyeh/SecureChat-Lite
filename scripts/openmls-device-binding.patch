@@ -1,0 +1,101 @@
+diff --git a/openmls-wasm/src/lib.rs b/openmls-wasm/src/lib.rs
+index 47e7872df72196dcaf245aee6d38cbe01c17a4a8..857aab5fa00130ab2b10fb3e87d68521ec335225 100644
+--- a/openmls-wasm/src/lib.rs
++++ b/openmls-wasm/src/lib.rs
+@@ -85,6 +85,10 @@ impl Identity {
+         })
+     }
+
++    pub fn signature_public_key(&self) -> Vec<u8> {
++        self.keypair.public().to_vec()
++    }
++
+     pub fn key_package(&self, provider: &Provider) -> KeyPackage {
+         KeyPackage(
+             OpenMlsKeyPackage::builder()
+@@ -210,6 +214,34 @@ impl Group {
+             .map_err(|e| e.into())
+     }
+
++    pub fn begin_remove_device(
++        &mut self,
++        provider: &Provider,
++        sender: &Identity,
++        expected_name: &str,
++        verified_public_key: &[u8],
++    ) -> Result<Vec<u8>, JsError> {
++        if self.mls_group.pending_proposals().next().is_some() {
++            return Err(JsError::new("Resolve pending proposals before removing a device"));
++        }
++        let mut candidates = self.mls_group.members().filter(|member| {
++            member.credential.credential_type() == openmls::credentials::CredentialType::Basic
++                && member.credential.serialized_content() == expected_name.as_bytes()
++                && member.signature_key == verified_public_key
++        });
++        let index = candidates.next().ok_or_else(|| JsError::new("Verified device not found"))?.index;
++        if candidates.next().is_some() {
++            return Err(JsError::new("Multiple leaves match the verified device"));
++        }
++        drop(candidates);
++        let (commit, _, _) = self.mls_group.remove_members(provider.as_ref(), &sender.keypair, &[index])?;
++        Ok(commit.tls_serialize_detached()?)
++    }
++
++    pub fn is_active(&self) -> bool {
++        self.mls_group.is_active()
++    }
++
+     pub fn create_message(
+         &mut self,
+         provider: &Provider,
+@@ -227,9 +259,9 @@ impl Group {
+     pub fn process_message(
+         &mut self,
+         provider: &mut Provider,
+-        mut msg: &[u8],
++        msg: &[u8],
+     ) -> Result<Vec<u8>, JsError> {
+-        let msg = MlsMessageIn::tls_deserialize(&mut msg).unwrap();
++        let msg = MlsMessageIn::tls_deserialize_exact(msg)?;
+
+         let msg = match msg.extract() {
+             openmls::framing::MlsMessageBodyIn::PublicMessage(msg) => {
+@@ -239,11 +271,11 @@ impl Group {
+             openmls::framing::MlsMessageBodyIn::PrivateMessage(msg) => {
+                 self.mls_group.process_message(provider.as_ref(), msg)?
+             }
+-            openmls::framing::MlsMessageBodyIn::Welcome(_) => todo!(),
+-            openmls::framing::MlsMessageBodyIn::GroupInfo(_) => todo!(),
+-            openmls::framing::MlsMessageBodyIn::KeyPackage(_) => todo!(),
+             #[cfg(feature = "targeted-messages-draft")]
+-            openmls::framing::MlsMessageBodyIn::TargetedMessage(_) => todo!(),
++            openmls::framing::MlsMessageBodyIn::TargetedMessage(_) => {
++                return Err(JsError::new("Targeted message is unsupported"))
++            }
++            _ => return Err(JsError::new("Expected MLS group message")),
+         };
+
+         match msg.into_content() {
+@@ -377,6 +409,22 @@ impl KeyPackage {
+             .map_err(|e| JsError::new(&format!("KeyPackage validation error: {e}")))?;
+         Ok(KeyPackage(kp))
+     }
++
++    pub fn from_verified_device(
++        bytes: &[u8],
++        expected_name: &str,
++        verified_public_key: &[u8],
++    ) -> Result<KeyPackage, JsError> {
++        let key_package = Self::from_bytes(bytes)?;
++        let leaf = key_package.0.leaf_node();
++        if leaf.credential().credential_type() != openmls::credentials::CredentialType::Basic
++            || leaf.credential().serialized_content() != expected_name.as_bytes()
++            || leaf.signature_key().as_slice() != verified_public_key
++        {
++            return Err(JsError::new("KeyPackage does not match the verified device"));
++        }
++        Ok(key_package)
++    }
+ }
+
+ #[wasm_bindgen]

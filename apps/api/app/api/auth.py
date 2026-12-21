@@ -24,11 +24,21 @@ IDLE_WINDOW = timedelta(minutes=20)
 
 
 @router.get('/draft-key')
-def draft_key(request: Request, db: Db):
+def draft_key(request: Request, response: Response, db: Db):
     token = request.cookies.get(COOKIE_NAME)
     if token is None or session_user(db, token) is None:
         raise HTTPException(401, 'Authentication required')
+    response.headers['Cache-Control'] = 'no-store'
     return {'key': digest(token.encode('ascii'), b'securechat-lite:draft:v1', 'sha256').hex()}
+
+
+@router.get('/draft-scope')
+def draft_scope(request: Request, response: Response, db: Db):
+    token = request.cookies.get(COOKIE_NAME)
+    if token is None or session_user(db, token) is None:
+        raise HTTPException(401, 'Authentication required')
+    response.headers['Cache-Control'] = 'no-store'
+    return {'scope': digest(token.encode('ascii'), b'securechat-lite:draft:scope:v2', 'sha256').hex()}
 
 
 def check_origin(request: Request) -> None:

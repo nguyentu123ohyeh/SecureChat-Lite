@@ -95,3 +95,17 @@ def test_draft_encryption_key_is_bound_to_live_session(participants):
     assert bob.get(route).json() != first.json()
     assert alice.post('/api/auth/logout').status_code == 204
     assert alice.get(route).status_code == 401
+
+
+def test_device_draft_scope_is_distinct_and_bound_to_live_session(participants):
+    _, alice, bob = participants
+    route = '/api/auth/draft-scope'
+    first = alice.get(route)
+    scope = first.json()['scope']
+    assert set(first.json()) == {'scope'} and len(scope) == 64
+    assert first.headers['cache-control'] == 'no-store'
+    assert alice.get(route).json() == first.json()
+    assert alice.get('/api/auth/draft-key').json()['key'] != scope
+    assert bob.get(route).json() != first.json()
+    assert alice.post('/api/auth/logout').status_code == 204
+    assert alice.get(route).status_code == 401

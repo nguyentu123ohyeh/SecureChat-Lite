@@ -59,19 +59,23 @@ function App() {
 
   const refreshSession = useCallback(() => {
     getAccount().then(
-      account => setSession({ status: 'ready', account }),
+      account => { if (account) setSession({ status: 'ready', account }); else onLogout() },
       () => setSession({ status: 'unavailable' }),
     )
-  }, [])
+  }, [onLogout])
 
   useEffect(() => {
     let current = true
     getAccount().then(
-      account => { if (current) setSession({ status: 'ready', account }) },
+      account => {
+        if (!current) return
+        if (account) setSession({ status: 'ready', account })
+        else onLogout()
+      },
       () => { if (current) setSession({ status: 'unavailable' }) },
     )
     return () => { current = false }
-  }, [attempt])
+  }, [attempt, onLogout])
 
   if (session.status !== 'ready') {
     return (

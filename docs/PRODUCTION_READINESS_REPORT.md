@@ -4,7 +4,7 @@
 
 ## Phạm vi hiện hành Day 21
 
-Các cổng còn mở gồm E2EE, p95 trên staging sau khi triển khai ứng viên đủ điều kiện, reboot có phê duyệt và xác minh phục hồi, cùng các ca thiết bị thật bị ảnh hưởng. Telegram Bot và xác nhận nhận tin đã được bỏ khỏi phạm vi nghiệm thu. Giám sát và log hệ thống hiện có tiếp tục áp dụng.
+Rust/MSVC và target Wasm đã hoạt động. Bản binding RC đạt kiểm thử trình duyệt trong lab. Cổng E2EE còn phụ thuộc vào tích hợp ứng dụng, đánh giá bảo mật trên candidate cuối và nghiệm thu thiết bị thật. Các hạng mục khác còn mở gồm p95 trên staging sau khi triển khai candidate đủ điều kiện, reboot có phê duyệt và xác minh phục hồi. Telegram Bot và xác nhận nhận tin đã được bỏ khỏi phạm vi nghiệm thu. Giám sát và log hệ thống hiện có tiếp tục áp dụng.
 
 ## Bằng chứng lịch sử Day 19
 

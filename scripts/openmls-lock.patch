@@ -1,0 +1,28 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index aeb4c051a9dbf3d987e968dd9b719c2389ecb696..96cf9c9211094b1607b295e15166ce2a77fe4163 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -806,9 +806,9 @@ dependencies = [
+
+ [[package]]
+ name = "ctutils"
+-version = "0.4.2"
++version = "0.4.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7d5515a3834141de9eafb9717ad39eea8247b5674e6066c404e8c4b365d2a29e"
++checksum = "12218662ccac37d9714f2191252553d67585b97df8c839cbe49e0bde278dc865"
+ dependencies = [
+  "cmov",
+ ]
+@@ -3631,9 +3631,9 @@ dependencies = [
+
+ [[package]]
+ name = "serde_json"
+-version = "1.0.151"
++version = "1.0.157"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
++checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+ dependencies = [
+  "itoa",
+  "memchr",
