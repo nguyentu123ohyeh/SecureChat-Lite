@@ -211,6 +211,34 @@ export function ChatThread({
     }
   }, [id, subscribe, handleAuthError, onRefresh, historyAt, accountId, muted])
 
+  // Give the first timeline request a connection slot before secondary chat metadata.
+  useEffect(() => {
+    const controller = new AbortController()
+    const started = activity.current
+    setHistory({ messages: [], before: null, loaded: false })
+    getHistory(id, controller.signal).then(
+      page => {
+        if (controller.signal.aborted) return
+        setHistory(current => {
+          return {
+            messages: mergeMessages(historyAt(page.messages, started), current.messages),
+            before: page.before,
+            loaded: true,
+          }
+        })
+        setHistoryError('')
+      },
+      error => {
+        if (!controller.signal.aborted && !handleAuthError(error)) setHistoryError('Không thể tải tin nhắn.')
+      },
+    )
+    return () => {
+      controller.abort()
+      olderRequest.current?.abort()
+      olderRequest.current = null
+    }
+  }, [id, version, revision, handleAuthError, historyAt])
+
   useEffect(() => {
     const controller = new AbortController()
     if (conversation.kind === 'group' && !saved) void getGroup(id, controller.signal).then(setGroup, error => {
@@ -239,33 +267,6 @@ export function ChatThread({
     }, error => { if (!controller.signal.aborted) handleAuthError(error) })
     return () => controller.abort()
   }, [id, lastOwn, receiptRevision, version, saved, handleAuthError])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const started = activity.current
-    setHistory({ messages: [], before: null, loaded: false })
-    getHistory(id, controller.signal).then(
-      page => {
-        if (controller.signal.aborted) return
-        setHistory(current => {
-          return {
-            messages: mergeMessages(historyAt(page.messages, started), current.messages),
-            before: page.before,
-            loaded: true,
-          }
-        })
-        setHistoryError('')
-      },
-      error => {
-        if (!controller.signal.aborted && !handleAuthError(error)) setHistoryError('Không thể tải tin nhắn.')
-      },
-    )
-    return () => {
-      controller.abort()
-      olderRequest.current?.abort()
-      olderRequest.current = null
-    }
-  }, [id, version, revision, handleAuthError, historyAt])
 
   useEffect(() => {
     const controller = new AbortController()

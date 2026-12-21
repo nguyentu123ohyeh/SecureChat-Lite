@@ -1,6 +1,10 @@
 # Đánh giá sẵn sàng production · SecureChat Lite
 
-**NO-GO production theo [nghiệm thu Day 20](DAY20_REPORT.md).** Staging tiếp tục chạy `6936e6e` cho dữ liệu tổng hợp. Biên bản bên dưới giữ số liệu Day 19 trước khi chốt phạm vi 50 người dùng.
+**NO-GO production theo [nghiệm thu Day 21](DAY21_REPORT.md).** Phạm vi là SQLite, 50 người dùng đồng thời. Biên bản Day 19 và Day 20 bên dưới là bằng chứng lịch sử.
+
+## Phạm vi hiện hành Day 21
+
+Các cổng còn mở gồm E2EE, p95 trên staging sau khi triển khai ứng viên đủ điều kiện, reboot có phê duyệt và xác minh phục hồi, cùng các ca thiết bị thật bị ảnh hưởng. Telegram Bot và xác nhận nhận tin đã được bỏ khỏi phạm vi nghiệm thu. Giám sát và log hệ thống hiện có tiếp tục áp dụng.
 
 ## Bằng chứng lịch sử Day 19
 
@@ -25,7 +29,7 @@ Gói candidate tại `.verification/day19/production/securechat-day19-candidate.
 
 [Rà soát bảo mật](FINAL_SECURITY_AUDIT.md) · [Kiểm thử tải](FINAL_LOAD_TEST_REPORT.md) · [Hướng dẫn triển khai](PRODUCTION_DEPLOYMENT_GUIDE.md) · [Phục hồi](DISASTER_RECOVERY_GUIDE.md).
 
-## Day 20 · Phạm vi và quyết định hiện hành
+## Day 20 · Phạm vi và quyết định tại thời điểm nghiệm thu
 
 **NO-GO production.** Phạm vi hiện hành là 50 người dùng đồng thời trên SQLite. Các số liệu 100 của Day 19 giữ làm bằng chứng lịch sử. Day 20 yêu cầu E2EE thực sự. Backend hiện hành giải mã được dữ liệu, còn ứng viên E2EE chưa build hoặc tích hợp. Candidate SQLite và tối ưu reply chỉ được nhận sau khi đạt kiểm thử tương ứng. Các cổng còn lại gồm p95 ổn định qua 5 lượt, soak và shutdown, cảnh báo đã giao, restore trên máy thay thế, xác minh reboot khi có duyệt và các ca thiết bị thật liên quan.
 
