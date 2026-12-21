@@ -2,7 +2,7 @@
 
 Ngày 21/12/2026 (UTC+7). Baseline Git `74335a93c6fd89a84029171cd61832c2d0d3db1d`. HTTPS staging trả release `6936e6e502be504868878d41ff76d2ba9721d466`, schema `0011_notification_controls`. Mục tiêu tải giữ ở **50 người dùng đồng thời với SQLite**. Phạm vi nghiệm thu đã bỏ tích hợp và xác nhận nhận cảnh báo qua Telegram. Cơ chế giám sát và ghi log hiện có được giữ lại.
 
-**NO-GO triển khai candidate lên staging và NO-GO production.** Candidate còn thiếu E2EE thực sự, bằng chứng p95 staging ổn định và kiểm thử vận hành có xác thực. Staging tiếp tục phục vụ release đã nêu.
+**NO-GO triển khai candidate lên staging và NO-GO production.** Candidate còn thiếu E2EE thực sự, bằng chứng p95 staging ổn định và nghiệm thu sau reboot. Staging tiếp tục phục vụ release đã nêu.
 
 | Hạng mục | Trạng thái | Bằng chứng và điều kiện còn thiếu |
 | --- | --- | --- |
@@ -11,8 +11,8 @@ Ngày 21/12/2026 (UTC+7). Baseline Git `74335a93c6fd89a84029171cd61832c2d0d3db1d
 | Tải 50 người trên SQLite | **PASS** trong lab Day 20 | 7.200,194 giây liên tục, 552 vòng, 5.520 lượt gửi, 22.080 lượt nhận, 81 tệp khớp SHA-256, 27 reconnect. Phạm vi giữ nguyên backend đã kiểm. Runtime staging và E2EE chưa có bằng chứng tương đương. |
 | E2EE tin nhắn và tệp | **FAIL** hiện trạng. Xác minh upstream **BLOCKED** | Backend giữ khóa và giải mã nội dung lịch sử và tệp. Candidate chưa tích hợp giao thức E2EE. Máy Windows chưa tìm thấy Cargo khi kiểm tra, script dừng trước bước build upstream. |
 | An toàn tệp | **PASS** kiểm tra định dạng trong lab Day 20. **NOT TESTED** luồng E2EE và quét mã độc trên thiết bị | Kiểm tra chữ ký định dạng, MIME và dung lượng đã có bằng chứng cho bộ mẫu tổng hợp. ClamAV vẫn áp dụng cho tệp legacy. Cần xác minh quy trình trước mã hóa và sau giải mã trên thiết bị, cả luồng cảnh báo và tải xuống. |
-| HTTPS và release staging | **PASS** cho `/api/release` ngày 21/12. **BLOCKED** kiểm tra nội bộ hiện tại | Kết nối HTTPS xác minh chứng chỉ bằng máy khách Windows thành công. Control socket SSH hiện chưa có phiên xác thực; tình trạng NGINX, WSS, firewall, ClamAV và timer sau reboot Day 21 còn chờ. |
-| Backup/restore và tự khởi động | **PASS** giới hạn ở Day 20. **BLOCKED** nghiệm thu reboot và phục hồi mới | Snapshot Day 20 phục hồi trên Linux cách ly trong 1.098 ms, 29 tài khoản, 497 tin, 66 tệp khớp SHA-256. Unit cách ly tự khởi động sau SIGKILL trong 4.293 ms. Chưa có snapshot Day 21 được xác minh qua SSH, chưa có cửa sổ reboot và chưa diễn tập khôi phục trên máy thay thế. |
+| Hạ tầng staging | **PASS** tại thời điểm đo | SSH xác thực UID 0. HTTPS xác minh chứng chỉ; WSS với tài khoản tổng hợp nhận pong rồi đăng xuất. NGINX, backend, ClamAV, freshclam và các timer đều active và enabled. UFW hoạt động. |
+| Backup/restore và tự khởi động | **PASS** restore cách ly Day 21. **BLOCKED** reboot và khôi phục trên máy thay thế | Snapshot tự động ngày 21/12 restore trong 1.280 ms. Kiểm tra 29 tài khoản, 498 tin và 66 tệp khớp SHA-256. Unit cách ly Day 20 phục hồi sau SIGKILL trong 4.293 ms. Chưa có cửa sổ reboot được duyệt. |
 | Bảo mật và phát hành | **BLOCKED** | Giữ bằng chứng Day 20 cho mã backend chưa đổi, gồm 194/194 kiểm thử. Candidate phải qua nghiệm thu E2EE, hồi quy quyền truy cập và an toàn tệp, kiểm tra công cụ cài đặt thực tế, xác minh hiệu suất và phục hồi trước triển khai. |
 
 ## 1. Hiệu suất và hồi quy
@@ -40,7 +40,7 @@ Lệnh tái lập từ thư mục repo, sau khi dựng frontend và chuẩn bị
 
 ## 2. OpenMLS, E2EE và tệp
 
-Mã upstream đã cố định ở tag `openmls-v0.9.0` và commit `3a3e35de3feeca8f6605143c464d5452ae584d43`. Checkout có lockfile và khai báo Rust tối thiểu 1.91. Cargo chưa có trên PATH hoặc thư mục cài đặt người dùng ở lần kiểm tra hiện tại. Cài Rustup chính thức trên Windows x64 theo toolchain MSVC. Nếu installer yêu cầu, cài Visual Studio Build Tools với workload **Desktop development with C++**. Mở PowerShell mới và chạy các lệnh sau. [Rustup trên Windows](https://rust-lang.github.io/rustup/installation/windows.html) · [Chuẩn bị Windows cho Rust](https://learn.microsoft.com/en-us/windows/dev-environment/rust/setup)
+Mã upstream đã cố định ở tag `openmls-v0.9.0` và commit `3a3e35de3feeca8f6605143c464d5452ae584d43`. Checkout có lockfile và khai báo Rust tối thiểu 1.91. Cargo chưa có trên Windows hoặc VPS ở lần kiểm tra hiện tại. Công cụ đã chặn chạy trình cài đặt tự động ở Day 20. Cài Rustup chính thức trên Windows x64 theo toolchain MSVC. Nếu installer yêu cầu, cài Visual Studio Build Tools với workload **Desktop development with C++**. Mở PowerShell mới và chạy các lệnh sau. [Rustup trên Windows](https://rust-lang.github.io/rustup/installation/windows.html) · [Chuẩn bị Windows cho Rust](https://learn.microsoft.com/en-us/windows/dev-environment/rust/setup)
 
 ```powershell
 rustup target add --toolchain stable-x86_64-pc-windows-msvc wasm32-unknown-unknown
@@ -54,8 +54,11 @@ Tệp E2EE cần kiểm tra trước khi mã hóa và sau khi thiết bị giả
 
 ## 3. Hạ tầng, dữ liệu và rollout
 
-1. Mở lại SSH xác thực với known-hosts đã ghim. Kiểm tra phiên bản HTTPS/WSS, NGINX, ClamAV, UFW và trạng thái timer từ VPS. Xác minh backup mới nhất và restore cách ly, đối chiếu database, tổng số bản ghi và SHA-256 của tệp theo quy trình phục hồi.
-2. Thực hiện reboot trong cửa sổ được duyệt có ngày, giờ bắt đầu và giờ kết thúc UTC+7, sau khi xác minh snapshot và SSH dự phòng. Ghi thời điểm/boot ID trước và sau. Kiểm tra SSH, backend, HTTPS/WSS, scanner, firewall, timer, phiên bản và đọc lại tệp tổng hợp. Ghi RTO thực đo.
-3. Chỉ triển khai candidate sau khi đạt các cổng bảo mật và hiệu suất. Kiểm tra manifest, chuẩn bị rollback và đối chiếu dữ liệu người dùng trước/sau, giữ nguyên tài khoản và thông tin xác thực.
+SSH dùng known-hosts đã ghim. Kernel đang chạy `7.0.0-48-generic`, hệ thống chưa yêu cầu reboot. NGINX kiểm tra cấu hình thành công, backend lắng nghe loopback, UFW chỉ cho phép 22/80/443, phân vùng dữ liệu dùng 36%. ClamAV có chữ ký main, daily và bytecode. Job backup, gia hạn chứng chỉ và kiểm tài nguyên gần nhất đều báo thành công. Chứng chỉ đang phục vụ hết hạn lúc 22:11:17 ngày 25/12 (UTC+7). Kiểm tra release qua HTTPS và WSS sau restore vẫn đạt.
+
+Snapshot `snapshot-20261221T020000Z` được tạo tự động lúc 09:00 UTC+7. Restore trên VPS vào thư mục riêng chạy kiểm checksum của database, kiểm SQLite integrity và khóa ngoại, giải mã để kiểm đọc tin legacy, rồi đối chiếu SHA-256 và dung lượng của 66 tệp (82.184.556 byte). Đã dọn bản sao restore sau khi kiểm xong. Release và dữ liệu staging tiếp tục dùng đường dẫn hiện hành. Ca WSS tạo và kết thúc một phiên đăng nhập tổng hợp, giữ nguyên mật khẩu.
+
+1. Thực hiện reboot trong cửa sổ được duyệt có ngày, giờ bắt đầu và giờ kết thúc UTC+7, sau khi xác minh snapshot và SSH dự phòng. Ghi thời điểm và boot ID trước và sau. Kiểm tra SSH, backend, HTTPS/WSS, scanner, firewall, timer, phiên bản và đọc lại tệp tổng hợp. Ghi RTO thực đo.
+2. Chỉ triển khai candidate sau khi đạt các cổng bảo mật và hiệu suất. Kiểm tra manifest, chuẩn bị rollback và đối chiếu dữ liệu người dùng trước/sau, giữ nguyên tài khoản và thông tin xác thực.
 
 [Quy trình phục hồi](DISASTER_RECOVERY_GUIDE.md) · [Bằng chứng phục hồi Day 20](DAY20_RECOVERY_REPORT.md) · [Checklist Day 21](DAY21_CHECKLIST.docx)
