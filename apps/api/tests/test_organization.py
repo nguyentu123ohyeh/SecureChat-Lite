@@ -5,6 +5,7 @@ from alembic import command
 
 from app.cli import bootstrap_admin
 from app.db.session import build_engine
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 from test_chat import chat_admin, member, sign_in  # noqa: F401
 
@@ -89,3 +90,38 @@ def test_staging_schema_upgrade_preserves_existing_rows(migration):
         assert db.execute('SELECT * FROM users').fetchall() == before
         assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+
+
+def test_directory_batches_unread_mentions(chat_admin):
+    actor = member(chat_admin, 'directory-viewer', 'Người đọc mẫu')
+    engine = actor.client.app.state.session_factory.kw['bind']
+    statements = []
+
+    def track_sql(_conn, _cursor, statement, _parameters, _context, _many):
+        if statement.lstrip().upper().startswith('SELECT'):
+            statements.append(statement)
+
+    def directory():
+        event.listen(engine, 'before_cursor_execute', track_sql)
+        try:
+            response = actor.get('/api/conversations')
+            assert response.status_code == 200
+            return response.json(), len(statements)
+        finally:
+            event.remove(engine, 'before_cursor_execute', track_sql)
+            statements.clear()
+
+    def add_group(index):
+        group = chat_admin.post('/api/groups', json={'name': f'Nhóm tổng hợp {index}', 'member_ids': [actor.id]}).json()['id']
+        message = chat_admin.post(f'/api/conversations/{group}/messages', json={'content': '@directory-viewer Tin tổng hợp'})
+        assert message.status_code == 201
+        return group, message.json()['id']
+
+    expected = dict([add_group(0)])
+    _, initial_queries = directory()
+    for index in range(1, 12):
+        group, mention = add_group(index)
+        expected[group] = mention
+    rows, many_queries = directory()
+    assert many_queries == initial_queries
+    assert {item['id']: item['unread_mention_id'] for item in rows} == expected

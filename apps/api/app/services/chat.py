@@ -168,6 +168,7 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     sender = aliased(User)
     recent = aliased(Message)
     unseen = aliased(Message)
+    mentioned = aliased(Message)
     last_id = (
         select(recent.id)
         .where(
@@ -195,10 +196,24 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
         .correlate(Conversation, mine)
         .scalar_subquery()
     )
+    unread_mention = (
+        select(mentioned.id)
+        .join(Mention, Mention.message_id == mentioned.id)
+        .where(
+            Conversation.type == 'group', Mention.user_id == actor.id,
+            mentioned.conversation_id == Conversation.id, mentioned.deleted_at.is_(None),
+            not_hidden(mentioned.id, actor.id), in_membership_period(mentioned.conversation_id, actor.id, mentioned.created_at),
+            or_(mine.last_read_at.is_(None), mentioned.created_at > mine.last_read_at),
+        )
+        .order_by(mentioned.created_at.desc(), mentioned.id.desc())
+        .limit(1)
+        .correlate(Conversation, mine)
+        .scalar_subquery()
+    )
     peer_id = case((Conversation.first_user_id == actor.id, Conversation.second_user_id), else_=Conversation.first_user_id)
     member_count = active_member_count(Conversation.id)
     query = (
-        select(Conversation, mine.id, peer, GroupInfo, Message, sender, unread, member_count, mine.last_read_at)
+        select(Conversation, mine.id, peer, GroupInfo, Message, sender, unread, member_count, mine.last_read_at, unread_mention)
         .join(mine, (mine.conversation_id == Conversation.id) & (mine.user_id == actor.id))
         .where(mine.left_at.is_(None))
         .outerjoin(peer, peer.id == peer_id)
@@ -212,14 +227,9 @@ def conversations(db: Session, actor: User, only: UUID | None = None) -> list[Co
     results: list[ConversationResponse] = []
     rows = db.execute(query).all()
     info = message_metadata(db, [row[4].id for row in rows if row[4]], actor.id)
-    for conversation, membership_id, partner, group, last, author, unread_count, size, last_read in rows:
+    for conversation, membership_id, partner, group, last, author, unread_count, size, last_read, mention_id in rows:
         last_message = message_response(db, last, author, actor.id, metadata=info[last.id]) if last else None
         if group:
-            mention_id = db.scalar(select(Message.id).join(Mention, Mention.message_id == Message.id).where(
-                Mention.user_id == actor.id, Message.conversation_id == conversation.id, Message.deleted_at.is_(None),
-                not_hidden(Message.id, actor.id), in_membership_period(conversation.id, actor.id, Message.created_at),
-                True if last_read is None else Message.created_at > last_read,
-            ).order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
             results.append(GroupConversationResponse(
                 id=conversation.id, group=group_summary(group, size), membership_id=membership_id,
                 unread_count=unread_count, last_message=last_message,
