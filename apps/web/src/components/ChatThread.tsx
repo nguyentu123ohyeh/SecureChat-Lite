@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Pin } from 'lucide-react'
+import { ChevronDown, ChevronRight, Pin } from 'lucide-react'
 import { ApiError } from '../services/auth'
 import { attachmentError, fileSize, getAttachmentLimits, supportedExtensions, uploadAttachments } from '../services/attachments'
 import type { AttachmentLimits } from '../services/attachments'
@@ -95,6 +95,8 @@ export function ChatThread({
   const [forwarding, setForwarding] = useState<ChatMessage[]>()
   const [group, setGroup] = useState<GroupDetails>()
   const [pins, setPins] = useState<ChatMessage[]>([])
+  const [previewPinId, setPreviewPinId] = useState<string>()
+  const previewPin = pins.find(item => item.id === previewPinId) ?? pins[0]
   const [pinRevision, setPinRevision] = useState(0)
   const [membersRevision, setMembersRevision] = useState(0)
   const [pinDialog, setPinDialog] = useState(false)
@@ -541,12 +543,14 @@ export function ChatThread({
         canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
         receipt={receipt?.id === lastOwn ? receipt : undefined}
         toolbar={(pins.length > 0 || mentionAlert || pinAlert || groupActivity || contextual || selected.size > 0) && <div className="thread-toolbar">
-          {!!pins.length && <div className="pinned-strip">
-            <button className="pinned-preview" aria-label={`Ghim · ${pins[0].text || pins[0].attachments[0]?.original_filename || 'Tin nhắn'}`}
-              onClick={() => { void locate(pins[0].id) }}>
+          {previewPin && <div className="pinned-strip">
+            <button className="pinned-preview" aria-label={`Ghim · ${previewPin.text || previewPin.attachments[0]?.original_filename || 'Tin nhắn'}`}
+              onClick={() => { void locate(previewPin.id) }}>
               <Pin size={15} aria-hidden="true" />
-              <span><strong>Tin nhắn đã ghim</strong><small>{pins[0].text || pins[0].attachments[0]?.original_filename}</small></span>
+              <span><strong>Tin nhắn đã ghim</strong><small>{previewPin.text || previewPin.attachments[0]?.original_filename}</small></span>
             </button>
+            {pins.length > 1 && <button className="pinned-expand" type="button" aria-label="Tin ghim tiếp theo"
+              onClick={() => setPreviewPinId(pins[(pins.indexOf(previewPin) + 1) % pins.length].id)}><ChevronRight size={15} /></button>}
             <button className="pinned-expand" aria-label={`${pins.length} tin đã ghim`} title={`${pins.length} tin đã ghim`}
               onClick={() => setPinDialog(true)}><ChevronDown size={15} aria-hidden="true" /></button>
           </div>}

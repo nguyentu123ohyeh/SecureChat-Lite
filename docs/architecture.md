@@ -39,3 +39,10 @@ Cloudflare Pages có thể build từ `apps/web` và phục vụ thư mục `dis
 Ở chế độ `production`, backend chấp nhận SQLite lưu trên đĩa hoặc PostgreSQL qua psycopg, yêu cầu origin HTTPS chính xác, bật cờ Secure cho cookie và tắt tài liệu OpenAPI công khai. Nếu web và API nằm ở hai origin, dùng HTTPS trên các hostname cùng site, cấu hình `VITE_API_BASE_URL` và khai báo origin frontend trong `SECURECHAT_WEB_ORIGINS`. Phương án cùng origin định tuyến `/api` qua reverse proxy và hỗ trợ nâng cấp kết nối qua WSS. [Triển khai Day 7](DEPLOYMENT.md)
 
 Day 1–5 kiểm thử local bằng SQLite. PostgreSQL, Cloudflare Pages, R2 và hạ tầng VPS thuộc giai đoạn triển khai sau.
+
+## Phòng ban và thư mục hội thoại
+
+- `departments`, `department_members` và `department_groups` lưu tên, trạng thái lưu trữ, thứ tự, vai trò phòng ban và liên kết đến nhóm đã tồn tại. Một nhân viên hoặc nhóm có thể thuộc nhiều phòng ban. Admin hệ thống thay đổi các liên kết qua API quản trị có xác thực, kiểm tra Origin, khóa ghi và audit. Quản lý phòng ban chỉ có thêm quyền xem danh sách nhân viên của phòng đang hoạt động. Vai trò quản trị nhóm tiếp tục do cơ chế nhóm quản lý.
+- `personal_folders` và `personal_folder_conversations` lưu thứ tự và phân loại của riêng từng tài khoản. Một cuộc trò chuyện có thể nằm trong nhiều thư mục. Xóa thư mục chỉ xóa liên kết của thư mục. Tab đang chọn được ghi nhớ theo tài khoản trên trình duyệt.
+- API `/api/organization` chỉ trả liên kết nhóm hoặc hội thoại khi người dùng đang có kỳ tham gia mở. API phòng ban và thư mục không sửa kỳ tham gia, quyền đọc lịch sử hay quyền tải tệp. Thay đổi phân loại phát tín hiệu WebSocket tới các tài khoản liên quan, không kèm nội dung. Client tải lại danh mục khi nhận tín hiệu hoặc kết nối lại. Badge dùng số chưa đọc từ danh sách hội thoại hiện có.
+- Migration `0013_chat_organization` chỉ bổ sung bảng và chỉ mục. Script staging `deploy/linux/install-organization.sh` diễn tập trên bản restore và chuẩn bị một bản rollback tương thích với schema mới. Rollback đổi artifact frontend/backend và giữ dữ liệu đã phát sinh trên schema mới.

@@ -1,5 +1,5 @@
 import { ArrowDown, Check, CheckCheck, Copy, Ellipsis, Eye, Forward, MessagesSquare, Pencil, Pin, Reply, SquareCheck, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
@@ -48,15 +48,21 @@ export function MessageTimeline({
   const previousScroll = useRef(0)
   const anchor = useRef<{ item: Element; top: number; first: string }>(null)
   const last = messages.at(-1)
-  const lastAvailable = messages.filter(message => !message.recalled && !message.system).at(-1)?.id
+  const lastAvailable = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index--) {
+      if (!messages[index].recalled && !messages[index].system) return messages[index].id
+    }
+    return undefined
+  }, [messages])
   const [atEnd, setAtEnd] = useState(true)
+  const [newMessages, setNewMessages] = useState(0)
   const [menuId, setMenuId] = useState<string>()
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number; element?: HTMLElement; ignoreClickUntil?: number }>()
   const [recalling, setRecalling] = useState(false)
   const hold = useRef<{ id: number; pointer: number; x: number; y: number }>(null)
   const recentTouch = useRef<{ message: string; at: number }>(null)
   const menu = messages.find(message => message.id === menuId)
-  const pinIds = new Set(pinnedMessages?.map(message => message.id))
+  const pinIds = useMemo(() => new Set(pinnedMessages?.map(message => message.id)), [pinnedMessages])
 
   function cancelHold() {
     window.clearTimeout(hold.current?.id)
@@ -86,7 +92,10 @@ export function MessageTimeline({
     if (!panel) return
     pinned.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 72
     setAtEnd(pinned.current)
-    if (pinned.current && lastAvailable && document.visibilityState === 'visible') onRead?.(lastAvailable)
+    if (pinned.current) {
+      setNewMessages(0)
+      if (lastAvailable && document.visibilityState === 'visible') onRead?.(lastAvailable)
+    }
   }, [lastAvailable, onRead])
 
   useLayoutEffect(() => {
@@ -99,8 +108,15 @@ export function MessageTimeline({
       anchor.current = null
     } else if (!previousLast.current && unreadId) {
       document.getElementById(`message-${unreadId}`)?.scrollIntoView({ block: 'start' })
-    } else if (pinned.current || (last.sender.id === accountId && last.id !== previousLast.current)) {
+    } else if (pinned.current) {
       panel.scrollTop = panel.scrollHeight
+    }
+    if (!pinned.current && previousLast.current && previousLast.current !== last.id) {
+      const previous = messages.findIndex(message => message.id === previousLast.current)
+      if (previous !== -1) {
+        const count = messages.slice(previous + 1).filter(message => message.sender.id !== accountId && !message.system && !message.recalled).length
+        if (count) setNewMessages(total => total + count)
+      }
     }
     if (!loadingOlder) anchor.current = null
     previousLast.current = last.id
@@ -117,7 +133,10 @@ export function MessageTimeline({
     const row = document.getElementById(`message-${focus.id}`)
     if (!row) return
     row.scrollIntoView({ block: 'center' })
-    row.animate([{ outlineColor: 'var(--accent)' }, { outlineColor: 'transparent' }], { duration: 2500 })
+    const bubble = row.querySelector('.message-content, .system-activity')
+    bubble?.classList.add('message-located')
+    const timer = window.setTimeout(() => bubble?.classList.remove('message-located'), 1600)
+    return () => { window.clearTimeout(timer); bubble?.classList.remove('message-located') }
   }, [focus])
 
   function older() {
@@ -216,6 +235,12 @@ export function MessageTimeline({
                     pointer: event.pointerId, x: event.clientX, y: event.clientY,
                   }
                 }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+                onKeyDown={event => {
+                  if (!onAction || message.recalled || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return
+                  event.preventDefault()
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  openMenu(message.id, rect.left, rect.bottom)
+                }}
                 onDragStart={cancelHold}
                 onPointerMove={event => {
                   const touch = hold.current
@@ -282,11 +307,14 @@ export function MessageTimeline({
         </div>}
       </GroupDialog>}
     </div>
-    {(!atEnd || onLatest) && <button className="secondary-button jump-latest" onClick={() => {
+    {(!atEnd || onLatest) && <button className="secondary-button jump-latest" aria-label="Tin mới nhất" onClick={() => {
       if (onLatest) onLatest()
-      else body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' })
+      else body.current?.scrollTo({ top: body.current.scrollHeight,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     }}>
-      <ArrowDown size={17} aria-hidden="true" /> Tin mới nhất
+      <ArrowDown size={17} aria-hidden="true" />
+      {(newMessages > 0 || (onLatest && Boolean(conversation?.unreadCount))) &&
+        <span className="unread-count">{newMessages || conversation?.unreadCount}</span>}
     </button>}
     </div>
   )

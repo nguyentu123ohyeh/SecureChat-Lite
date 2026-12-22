@@ -345,7 +345,7 @@ async function runRegression(a, b, desktop, mobile) {
     const highlighted = timeline(b).locator('.message-entry').filter({ hasText: 'Tin ghim ba' })
     await highlighted.getByLabel('Tin nhắn đã ghim').waitFor({ timeout })
     const highlightedId = await highlighted.getAttribute('id')
-    await b.waitForFunction(id => document.getElementById(id)?.getAnimations().length > 0, highlightedId, { timeout })
+    await b.waitForFunction(id => document.getElementById(id)?.querySelector('.message-content')?.getAnimations().length > 0, highlightedId, { timeout })
     await mobile.setOffline(true)
     await menu(a, 'Tin ghim ba', 'Bỏ ghim tin nhắn', true)
     await button(a, '2 tin đã ghim').waitFor({ timeout })

@@ -1,0 +1,91 @@
+import secrets
+import sqlite3
+
+from alembic import command
+
+from app.cli import bootstrap_admin
+from app.db.session import build_engine
+from sqlalchemy.orm import Session
+from test_chat import chat_admin, member, sign_in  # noqa: F401
+
+
+ADMIN = '/api/admin/departments'
+CATALOG = '/api/organization'
+
+
+def change(actor, method, path, **kwargs):
+    return actor.client.request(method, path, headers=actor.headers, **kwargs)
+
+
+def test_department_roles_and_links_never_grant_group_access(chat_admin):
+    manager = member(chat_admin, 'dept-manager', 'Quản lý mẫu')
+    employee = member(chat_admin, 'dept-employee', 'Nhân viên mẫu')
+    outside = member(chat_admin, 'dept-outside', 'Ngoài phòng')
+    group = outside.post('/api/groups', json={'name': 'Nhóm tổng hợp', 'member_ids': [employee.id]}).json()['id']
+    outside.post(f'/api/conversations/{group}/messages', json={'content': 'Dữ liệu tổng hợp'})
+    created = chat_admin.post(ADMIN, json={'name': '  Kỹ thuật ', 'description': 'Phòng ban tổng hợp'})
+    assert created.status_code == 201
+    department = created.json()['id']
+    path = f'{ADMIN}/{department}'
+    assert change(chat_admin, 'PUT', f'{path}/members/{manager.id}', json={'role': 'manager'}).status_code == 204
+    assert change(chat_admin, 'PUT', f'{path}/members/{employee.id}', json={'role': 'member'}).status_code == 204
+    assert change(chat_admin, 'PUT', f'{path}/groups/{group}').status_code == 204
+    assert outside.get(CATALOG).json()['departments'] == []
+    assert employee.get(CATALOG).json()['departments'][0]['conversation_ids'] == [group]
+    assert manager.get(CATALOG).json()['departments'][0]['conversation_ids'] == []
+    assert manager.get(f'/api/conversations/{group}/messages').status_code == 404
+    assert chat_admin.get(f'/api/conversations/{group}/messages').status_code == 404
+    roster = f'{CATALOG}/departments/{department}/members'
+    assert {item['id'] for item in manager.get(roster).json()} == {manager.id, employee.id}
+    assert employee.get(roster).status_code == 404
+    assert change(manager, 'PUT', f'{path}/members/{outside.id}', json={'role': 'manager'}).status_code == 403
+    assert change(chat_admin, 'PUT', path, json={'name': 'Kỹ thuật', 'archived': True}).status_code == 204
+    assert manager.get(roster).status_code == 404
+    assert employee.get(CATALOG).json()['departments'] == []
+    assert employee.get(f'/api/conversations/{group}/messages').status_code == 200
+    assert chat_admin.get(path).json()['groups'][0]['id'] == group
+
+
+def test_folders_are_private_realtime_and_survive_reconnect(chat_admin):
+    owner = member(chat_admin, 'folder-owner', 'Chủ thư mục')
+    peer = member(chat_admin, 'folder-peer', 'Thành viên chat')
+    direct = owner.post('/api/conversations/direct', json={'user_id': peer.id}).json()['id']
+    first = owner.post('/api/folders', json={'name': 'Khẩn'}).json()['id']
+    second = owner.post('/api/folders', json={'name': 'Dự án'}).json()['id']
+    with owner.socket() as socket:
+        assert change(owner, 'PUT', f'/api/folders/{first}/conversations/{direct}').status_code == 204
+        assert socket.receive_json() == {'type': 'conversations.invalidated'}
+    assert change(owner, 'PUT', f'/api/folders/{second}/conversations/{direct}').status_code == 204
+    assert change(owner, 'PUT', '/api/folders/order', json={'ids': [second, first]}).status_code == 204
+    assert change(owner, 'PUT', '/api/folders/order', json={'ids': [first, first]}).status_code == 409
+    assert change(owner, 'PATCH', f'/api/folders/{second}', json={'name': 'Dự án mới'}).status_code == 204
+    assert change(peer, 'PATCH', f'/api/folders/{first}', json={'name': 'Khác'}).status_code == 404
+    assert peer.get(CATALOG).json()['folders'] == []
+    stranger_group = chat_admin.post('/api/groups', json={'name': 'Nhóm riêng', 'member_ids': [peer.id]}).json()['id']
+    assert change(owner, 'PUT', f'/api/folders/{first}/conversations/{stranger_group}').status_code == 404
+    other_device = sign_in(owner.client, owner.credentials)
+    ordered = other_device.get(CATALOG).json()['folders']
+    assert [(item['id'], item['conversation_ids']) for item in ordered] == [(second, [direct]), (first, [direct])]
+    assert ordered[0]['name'] == 'Dự án mới'
+    assert change(owner, 'DELETE', f'/api/folders/{first}').status_code == 204
+    assert owner.get(f'/api/conversations/{direct}/messages').status_code == 200
+    assert owner.get(CATALOG).json()['folders'][0]['conversation_ids'] == [direct]
+
+
+def test_staging_schema_upgrade_preserves_existing_rows(migration):
+    config, settings = migration
+    command.upgrade(config, '0011_notification_controls')
+    engine = build_engine(settings)
+    try:
+        with Session(engine) as db:
+            assert bootstrap_admin(db, 'previous-admin', 'Admin mẫu', secrets.token_urlsafe(24))
+    finally:
+        engine.dispose()
+    with sqlite3.connect(settings.sqlite_path) as db:
+        before = db.execute('SELECT * FROM users').fetchall()
+    command.upgrade(config, 'head')
+    command.check(config)
+    with sqlite3.connect(settings.sqlite_path) as db:
+        assert db.execute('SELECT * FROM users').fetchall() == before
+        assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+        assert db.execute('PRAGMA foreign_key_check').fetchall() == []

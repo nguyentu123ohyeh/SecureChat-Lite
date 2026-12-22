@@ -10,8 +10,8 @@ class ChatBodyLimit:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if not (
-            scope["type"] == "http" and scope["method"] in ("POST", "PATCH")
-            and scope["path"].startswith(("/api/auth/", "/api/admin/", "/api/conversations/", "/api/groups", "/api/push/"))
+            scope["type"] == "http" and scope["method"] in ("POST", "PATCH", "PUT")
+            and scope["path"].startswith(("/api/auth/", "/api/admin/", "/api/conversations/", "/api/groups", "/api/push/", "/api/folders"))
             and not (
                 scope["method"] == "POST" and scope["path"].startswith("/api/conversations/")
                 and scope["path"].rstrip("/").endswith("/attachments")

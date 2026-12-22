@@ -22,6 +22,7 @@ from app.api.devices import router as devices_router
 from app.api.encrypted_events import router as encrypted_events_router
 from app.api.groups import router as groups_router
 from app.api.messaging import router as messaging_router
+from app.api.organization import admin_router as departments_router, router as organization_router
 from app.api.push import router as push_router
 from app.core.config import Settings
 from app.core.encryption import message_key_id
@@ -39,7 +40,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0012_encryption_devices'
+SCHEMA_REVISION = '0013_chat_organization'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -190,6 +191,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(push_router, prefix="/api")
     app.include_router(groups_router, prefix="/api")
     app.include_router(messaging_router, prefix="/api")
+    app.include_router(organization_router, prefix="/api")
+    app.include_router(departments_router, prefix="/api")
     app.include_router(attachments_router, prefix="/api")
 
     @app.websocket("/api/ws")

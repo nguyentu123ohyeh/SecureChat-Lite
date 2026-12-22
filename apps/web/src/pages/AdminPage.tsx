@@ -83,6 +83,7 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
           <Brand />
         </div>
         <div className="admin-topbar-actions">
+          <a className="admin-back" href="#/admin/departments">Phòng ban</a>
           <ThemeButton theme={theme} toggleTheme={toggleTheme} />
           <Avatar name={account.display_name} />
         </div>

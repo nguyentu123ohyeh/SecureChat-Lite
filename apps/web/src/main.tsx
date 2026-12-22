@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useState } from 'react'
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './components/Brand'
 import { registerApp, syncBadge } from './components/AppOptions'
@@ -11,8 +11,10 @@ import { clearDrafts } from './services/drafts'
 import type { Account } from './types/chat'
 import './styles/app.css'
 import './styles/redesign.css'
+import './styles/mobile-chat.css'
 
 type SessionState = { status: 'loading' | 'unavailable' } | { status: 'ready'; account: Account | null }
+const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then(module => ({ default: module.DepartmentsPage })))
 
 function App() {
   const theme = useTheme()
@@ -95,8 +97,12 @@ function App() {
     )
   }
 
-  if (route === '#/admin/users' || window.location.pathname === '/admin/users') {
-    if (session.account?.role === 'admin') return <AdminPage {...theme} account={session.account} refreshSession={refreshSession} />
+  const departmentsRoute = route === '#/admin/departments' || window.location.pathname === '/admin/departments'
+  if (departmentsRoute || route === '#/admin/users' || window.location.pathname === '/admin/users') {
+    if (session.account?.role === 'admin') return departmentsRoute ? <Suspense fallback={<main className="session-status" role="status">Đang tải phòng ban…</main>}>
+      <DepartmentsPage {...theme} refreshSession={refreshSession} />
+    </Suspense>
+      : <AdminPage {...theme} account={session.account} refreshSession={refreshSession} />
     if (session.account) return <main className="session-status">
       <Brand />
       <p role="alert">Bạn không có quyền truy cập trang quản trị.</p>

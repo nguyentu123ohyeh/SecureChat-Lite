@@ -72,7 +72,7 @@ export function ChatComposer({
   const canSend = Boolean(draft.trim() || files.length || canSendEmpty)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!sending && canSend) onSend?.()
+    if (!composing.current && !sending && canSend) onSend?.()
   }
 
   return (

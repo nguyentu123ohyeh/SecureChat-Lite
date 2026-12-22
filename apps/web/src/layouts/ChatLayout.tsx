@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  Archive, ArrowLeft, Bell, Bookmark, ChevronDown, FileText, FolderSearch, LogOut, Menu, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus, Search, Settings, ShieldCheck, UsersRound, X,
+  Archive, ArrowLeft, Bell, Bookmark, Building2, ChevronDown, FileText, FolderPlus, FolderSearch, LogOut, Menu, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus, Search, Settings, ShieldCheck, UsersRound, X,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { AppOptions, clearDeviceNotifications, syncBadge, useWaitingUpdate } from '../components/AppOptions'
@@ -11,6 +11,8 @@ import { ChatThread } from '../components/ChatThread'
 import { ConversationInfo, presenceLabels } from '../components/ConversationInfo'
 import { ConversationNotifications } from '../components/ConversationNotifications'
 import { ConversationSection } from '../components/ConversationSection'
+import { DepartmentRoster } from '../components/DepartmentRoster'
+import { FolderManager } from '../components/FolderManager'
 import { GroupEditor } from '../components/GroupEditor'
 import { GroupInfoPanel } from '../components/GroupInfoPanel'
 import { MessageTimeline } from '../components/MessageTimeline'
@@ -21,6 +23,7 @@ import { ThemeButton } from '../components/ThemeButton'
 import type { ThemeControls } from '../components/ThemeButton'
 import { useChat } from '../hooks/useChat'
 import { useNotificationSound } from '../hooks/useNotificationSound'
+import { useOrganization } from '../hooks/useOrganization'
 import { logout } from '../services/auth'
 import { getPreferences, getPresence, isMuted, savedConversation, setPreference } from '../services/chat'
 import type { ConversationPreference, PreferenceChange } from '../services/chat'
@@ -31,6 +34,7 @@ import '../styles/chat.css'
 import '../styles/groups.css'
 import '../styles/workspace.css'
 import '../styles/messaging.css'
+import '../styles/organization.css'
 
 interface Props extends ThemeControls {
   account: Account
@@ -64,7 +68,12 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [globalSearch, setGlobalSearch] = useState(false)
   const [library, setLibrary] = useState<'document' | 'pins'>()
   const [conversationOptions, setConversationOptions] = useState(false)
-  const [directoryFilter, setDirectoryFilter] = useState<keyof typeof directoryFilters>('all')
+  const directoryKey = `securechat-directory:${account.id}`
+  const [directoryFilter, setDirectoryFilter] = useState(() => {
+    try { return localStorage.getItem(directoryKey) ?? 'all' } catch { return 'all' }
+  })
+  const [manageFolders, setManageFolders] = useState(false)
+  const [roster, setRoster] = useState<string>()
   const [saved, setSaved] = useState<string>()
   const [preferences, setPreferences] = useState<Record<string, ConversationPreference>>({})
   const [preferencesReady, setPreferencesReady] = useState(false)
@@ -79,15 +88,40 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const searchInput = useRef<HTMLInputElement>(null)
   const accountMenu = useRef<HTMLDetailsElement>(null)
   const chat = useChat(query.trim(), onLogout)
+  const organization = useOrganization(chat.socket.version, chat.socket.subscribe, chat.handleAuthError)
   useNotificationSound(account.id, chat.socket.subscribe, preferencesReady ? preferences : null)
   const { conversations, refresh } = chat
+  const activeFolder = organization.catalog.folders.find(item => `folder:${item.id}` === directoryFilter)
+  const activeDepartment = organization.catalog.departments.find(item => `department:${item.id}` === directoryFilter)
+  const activeOrganization = activeFolder ?? activeDepartment
+  const filteredIds = activeOrganization ? new Set(activeOrganization.conversation_ids) : null
+  const builtinFilter = Object.hasOwn(directoryFilters, directoryFilter) ? directoryFilter : 'all'
+  const folderBadges = useMemo(() => {
+    const unread = new Map(conversations.map(item => [item.id, preferences[item.id]?.archived ? 0 : preferences[item.id]?.unread
+      ? Math.max(item.unreadCount ?? 0, 1) : item.unreadCount ?? 0]))
+    return new Map([...organization.catalog.departments, ...organization.catalog.folders].map(item => [item.id,
+      [...new Set(item.conversation_ids)].reduce((total, id) => total + (unread.get(id) ?? 0), 0)]))
+  }, [conversations, preferences, organization.catalog])
+  const activeRoster = organization.catalog.departments.find(item => item.id === roster && item.role === 'manager')
+
+  function chooseDirectory(filter: string) {
+    setDirectoryFilter(filter)
+    try { localStorage.setItem(directoryKey, filter) } catch { /* Storage may be unavailable in private mode. */ }
+  }
+
+  useEffect(() => {
+    if (organization.available && !activeOrganization && !Object.hasOwn(directoryFilters, directoryFilter)) {
+      chooseDirectory('all')
+    }
+  }, [activeOrganization, directoryFilter, organization.available])
   const selected = conversations.find(item => item.id === selectedId)
   const activeId = selected?.id
   const search = foldSearch(query.trim())
   const visible = conversations.filter(item =>
     (search ? foldSearch(`${item.name} ${item.lastMessage?.text ?? ''}`).includes(search) || item.username?.includes(search)
-      : Boolean(preferences[item.id]?.archived) === (directoryFilter === 'archive')
-        && (directoryFilter === 'all' || directoryFilter === 'archive' || item.kind === directoryFilter)))
+      : filteredIds ? filteredIds.has(item.id) && !preferences[item.id]?.archived
+        : Boolean(preferences[item.id]?.archived) === (builtinFilter === 'archive')
+          && (builtinFilter === 'all' || builtinFilter === 'archive' || item.kind === builtinFilter)))
     .map(item => preferences[item.id]?.unread ? { ...item, unreadCount: Math.max(item.unreadCount ?? 0, 1) } : item)
   const pinned = visible.filter(item => preferences[item.id]?.pinned_at)
     .sort((left, right) => (preferences[right.id].pinned_at ?? '').localeCompare(preferences[left.id].pinned_at ?? ''))
@@ -369,6 +403,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
               </div>
               <div className="account-drawer-identity"><Avatar name={account.display_name} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
               {account.role === 'admin' && <a href="#/admin/users"><ShieldCheck size={17} aria-hidden="true" /> Quản trị tài khoản</a>}
+              {account.role === 'admin' && <a href="#/admin/departments"><Building2 size={17} aria-hidden="true" /> Quản trị phòng ban</a>}
               <button className="drawer-search" type="button" onClick={() => { closeAccountMenu(); setGlobalSearch(true) }}><FolderSearch size={17} />Tìm kiếm toàn hệ thống</button>
               <button className="drawer-collapse" type="button" onClick={() => { closeAccountMenu(); setSidebarCollapsed(true) }}><PanelLeft size={17} />Thu gọn thanh hội thoại</button>
               <div className="drawer-theme"><ThemeButton theme={theme} toggleTheme={toggleTheme} /></div>
@@ -389,14 +424,29 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </button>
         </header>
         <div className="directory-filter" aria-label="Lọc hội thoại">
-          {(Object.entries(directoryFilters) as [keyof typeof directoryFilters, string][]).map(([filter, label]) =>
-            <button key={filter} type="button" title={filter === 'archive' ? 'Hội thoại lưu trữ' : undefined}
-              aria-label={filter === 'archive' ? 'Hội thoại lưu trữ' : undefined}
-              aria-pressed={directoryFilter === filter} onClick={() => setDirectoryFilter(filter)}>
-              {filter === 'archive' && <Archive size={13} />}{label}
+          {(['all', 'direct', 'group'] as const).map(filter =>
+            <button key={filter} type="button" aria-pressed={!activeOrganization && builtinFilter === filter} onClick={() => chooseDirectory(filter)}>
+              {directoryFilters[filter]}
             </button>)}
+          {organization.catalog.departments.map(item => <button key={item.id} type="button" aria-pressed={activeDepartment?.id === item.id}
+            onClick={() => chooseDirectory(`department:${item.id}`)}><Building2 size={13} />{item.name}
+            {!!folderBadges.get(item.id) && <span className="unread-count">{folderBadges.get(item.id)}</span>}
+          </button>)}
+          {organization.catalog.folders.map(item => <button key={item.id} type="button" aria-pressed={activeFolder?.id === item.id}
+            onClick={() => chooseDirectory(`folder:${item.id}`)}>{item.name}
+            {!!folderBadges.get(item.id) && <span className="unread-count">{folderBadges.get(item.id)}</span>}
+          </button>)}
+          <button type="button" title="Hội thoại lưu trữ" aria-label="Hội thoại lưu trữ"
+            aria-pressed={!activeOrganization && builtinFilter === 'archive'} onClick={() => chooseDirectory('archive')}>
+            <Archive size={13} />{directoryFilters.archive}
+          </button>
+          {organization.available && <button type="button" aria-label="Quản lý thư mục cá nhân" title="Quản lý thư mục cá nhân"
+            onClick={() => setManageFolders(true)}><FolderPlus size={16} /></button>}
         </div>
         <nav className="conversation-list" aria-labelledby="conversations-title">
+          {organization.error && <button type="button" className="secondary-button" onClick={organization.refresh}>Tải lại thư mục</button>}
+          {activeDepartment?.role === 'manager' && <button type="button" className="secondary-button"
+            onClick={() => setRoster(activeDepartment.id)}>Thành viên phòng ban</button>}
           {waitingUpdate && <button className="secondary-button directory-update" type="button" onClick={() => setAppOptions(true)}>Có bản cập nhật</button>}
           {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
           {chat.loadError ? <div className="sidebar-feedback">
@@ -445,7 +495,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </div>
         </footer>
         <nav className="mobile-nav" aria-label="Điều hướng trên điện thoại">
-          <button type="button" onClick={() => { setQuery(''); setDirectoryFilter('all') }}>
+          <button type="button" onClick={() => { setQuery(''); chooseDirectory('all') }}>
             <MessageSquare size={17} />Hội thoại
             {conversations.some(item => item.unreadCount) && <span className="unread-count">
               {conversations.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)}
@@ -508,6 +558,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
       {appOptions && <AppOptions accountId={account.id} theme={theme} toggleTheme={toggleTheme} onClose={() => setAppOptions(false)} />}
+      {manageFolders && <FolderManager folders={organization.catalog.folders} conversations={conversations}
+        onClose={() => setManageFolders(false)} onChange={organization.refresh} onAuthError={chat.handleAuthError} />}
+      {activeRoster && <DepartmentRoster key={activeRoster.id} id={activeRoster.id} name={activeRoster.name} onClose={() => setRoster(undefined)} />}
       {globalSearch && <MessageSearch conversations={conversations.filter(item => item.id !== saved)}
         onClose={() => setGlobalSearch(false)} onAuthError={chat.handleAuthError}
         onConversation={id => { setGlobalSearch(false); navigate(id) }}
