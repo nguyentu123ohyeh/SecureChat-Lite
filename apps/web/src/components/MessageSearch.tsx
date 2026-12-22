@@ -35,7 +35,7 @@ function Highlight({ value, term }: { value: string; term: string }) {
 }
 
 export function MessageSearch({ id, onClose, onLocate, onAuthError, participants = [], conversations = [],
-  onPerson, onConversation, library = false, accountId, administrators, description, pins = [], revision }: {
+  onPerson, onConversation, library = false, initialLibraryTab = 'document', accountId, administrators, description, pins = [], revision }: {
   id?: string
   onClose: () => void
   onLocate: (id: string, conversation?: string) => void
@@ -45,6 +45,7 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
   onPerson?: (person: Person) => void
   onConversation?: (id: string) => void
   library?: boolean
+  initialLibraryTab?: 'document' | 'pins'
   accountId?: string
   administrators?: string[]
   description?: string
@@ -56,7 +57,7 @@ export function MessageSearch({ id, onClose, onLocate, onAuthError, participants
   const [since, setSince] = useState('')
   const [until, setUntil] = useState('')
   const [kind, setKind] = useState<SearchFilters['kind']>(library ? 'document' : undefined)
-  const [tab, setTab] = useState<LibraryTab>('document')
+  const [tab, setTab] = useState<LibraryTab>(initialLibraryTab)
   const [mentioned, setMentioned] = useState(false)
   const [results, setResults] = useState<ChatMessage[]>([])
   const [people, setPeople] = useState<Person[]>([])

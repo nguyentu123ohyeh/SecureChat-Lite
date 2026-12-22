@@ -117,7 +117,6 @@ export function GroupInfoPanel({
             <X size={18} aria-hidden="true" />
           </button>
         </header>
-        {options}
         {error && <p className="form-error" role="alert">{error}</p>}
         {!group && !error && <p className="muted" role="status">Đang tải thông tin nhóm…</p>}
         {group && <>
@@ -129,6 +128,7 @@ export function GroupInfoPanel({
               <p>Người tạo · {group.creator.display_name}</p>
             </div>
           </div>
+          {options}
           {group.my_role === 'owner' && <button type="button" className="secondary-button group-info-action"
             onClick={() => setEditor('edit')}><Pencil size={16} aria-hidden="true" /> Chỉnh sửa nhóm</button>}
           <div className="group-roster-heading">

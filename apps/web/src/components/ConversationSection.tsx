@@ -1,65 +1,45 @@
-import { Plus, UserRound, UsersRound } from 'lucide-react'
+import { BellOff, Pin } from 'lucide-react'
+import { isMuted, type ConversationPreference } from '../services/chat'
 import type { Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
 import { MessageTime } from './MessageTime'
 
 interface Props {
-  kind: Conversation['kind']
   conversations: readonly Conversation[]
+  preferences: Record<string, ConversationPreference>
   selectedId?: string
   onSelect: (id: string, trigger: HTMLButtonElement) => void
-  onCreateGroup?: (trigger: HTMLButtonElement) => void
-  label?: string
 }
 
-export function ConversationSection({ kind, conversations, selectedId, onSelect, onCreateGroup, label }: Props) {
-  const group = kind === 'group'
-  const Icon = group ? UsersRound : UserRound
-  const headingId = label ? 'conversations-pinned' : `conversations-${kind}`
+export function ConversationSection({ conversations, preferences, selectedId, onSelect }: Props) {
+  if (!conversations.length) return <p className="sidebar-empty">Không có hội thoại phù hợp.</p>
 
-  return (
-    <section className="conversation-section" aria-labelledby={headingId}>
-      <div className="conversation-section-heading">
-        <h2 id={headingId}><Icon size={16} aria-hidden="true" /> {label ?? (group ? 'Nhóm' : 'Chat cá nhân')}</h2>
-        {group && onCreateGroup && <button type="button" className="icon-button group-create-button"
-          aria-label="Tạo nhóm" title="Tạo nhóm" onClick={event => onCreateGroup(event.currentTarget)}>
-          <Plus size={18} aria-hidden="true" />
-        </button>}
-      </div>
-      {conversations.length ? (
-        <ul>
-          {conversations.map(conversation => {
-            const unread = conversation.unreadCount ?? 0
-            return (
-              <li key={conversation.id}>
-                <button className="conversation" type="button"
-                  aria-current={conversation.id === selectedId ? 'true' : undefined}
-                  onClick={event => onSelect(conversation.id, event.currentTarget)}>
-                  <Avatar name={conversation.name} src={conversation.avatarUrl} group={conversation.kind === 'group'} />
-                  <span className="conversation-content">
-                    <span className="conversation-title">
-                      <strong>{conversation.name}</strong>
-                      {conversation.lastMessage && <MessageTime sentAt={conversation.lastMessage.sentAt} compact />}
-                    </span>
-                    {(conversation.lastMessage || unread > 0) && (
-                      <span className="conversation-preview">
-                        <span>{conversation.lastMessage?.text}</span>
-                        {conversation.unreadMention && <span className="mention-badge" aria-label="Có tin nhắc đến bạn">@</span>}
-                        {unread > 0 && (
-                          <>
-                            <span className="unread-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
-                            <span className="visually-hidden">{unread} tin nhắn chưa đọc</span>
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      ) : <p className="sidebar-empty">{group ? 'Chưa có nhóm.' : 'Chưa có chat cá nhân.'}</p>}
-    </section>
-  )
+  return <ul className="directory-rows">
+    {conversations.map(conversation => {
+      const unread = conversation.unreadCount ?? 0
+      const preference = preferences[conversation.id]
+      return <li key={conversation.id}>
+        <button className="conversation" type="button" aria-current={conversation.id === selectedId ? 'true' : undefined}
+          onClick={event => onSelect(conversation.id, event.currentTarget)}>
+          <Avatar name={conversation.name} src={conversation.avatarUrl} group={conversation.kind === 'group'} />
+          <span className="conversation-content">
+            <span className="conversation-title"><strong>{conversation.name}</strong></span>
+            <span className="conversation-preview"><span>{conversation.lastMessage?.text || 'Bắt đầu cuộc trò chuyện'}</span></span>
+          </span>
+          <span className="conversation-status">
+            {conversation.lastMessage && <MessageTime sentAt={conversation.lastMessage.sentAt} compact />}
+            <span className="conversation-indicators">
+              {isMuted(preference) && <BellOff size={12} aria-label="Đã tắt thông báo" />}
+              {preference?.pinned_at && <Pin size={12} aria-label="Đã ghim" />}
+              {conversation.unreadMention && <span className="mention-badge" aria-label="Có tin nhắc đến bạn">@</span>}
+              {unread > 0 && <>
+                <span className="unread-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>
+                <span className="visually-hidden">{unread} tin nhắn chưa đọc</span>
+              </>}
+            </span>
+          </span>
+        </button>
+      </li>
+    })}
+  </ul>
 }

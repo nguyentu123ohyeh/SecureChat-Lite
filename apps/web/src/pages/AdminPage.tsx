@@ -78,11 +78,11 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
   return (
     <main className="admin-page">
       <header className="admin-topbar">
-        <div className="admin-topbar-brand"><Brand /></div>
+        <div className="admin-topbar-brand">
+          <a className="admin-back" href="/" aria-label="Về hội thoại" title="Về hội thoại"><ArrowLeft size={17} aria-hidden="true" /></a>
+          <Brand />
+        </div>
         <div className="admin-topbar-actions">
-          <a className="admin-back" href="/" aria-label="Về hội thoại">
-            <ArrowLeft size={17} aria-hidden="true" /> <span>Về hội thoại</span>
-          </a>
           <ThemeButton theme={theme} toggleTheme={toggleTheme} />
           <Avatar name={account.display_name} />
         </div>
@@ -90,26 +90,26 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
       <div className="admin-content">
         <header className="admin-title">
           <h1>Quản trị tài khoản</h1>
-          <button type="button" className="primary-button" onClick={() => open({ kind: 'create' })}>
-            <UserPlus size={19} aria-hidden="true" /> Tạo tài khoản
-          </button>
         </header>
         <section className="admin-directory" aria-labelledby="directory-title">
+          <h2 id="directory-title">Danh sách nhân viên</h2>
           <header className="admin-directory-header">
-            <h2 id="directory-title">Danh sách nhân viên</h2>
             <label className="search-field admin-search">
               <Search size={18} aria-hidden="true" />
               <input type="search" aria-label="Tìm theo username hoặc tên hiển thị"
-                placeholder="Tìm theo username hoặc tên hiển thị" value={query} maxLength={100}
+                placeholder="Tìm tài khoản" value={query} maxLength={100}
                 onChange={event => {
                   prepareReload()
                   setQuery(event.target.value)
                   setOffset(0)
                 }} />
             </label>
+            <button type="button" className="primary-button" onClick={() => open({ kind: 'create' })}>
+              <UserPlus size={17} aria-hidden="true" /> Tạo tài khoản
+            </button>
           </header>
           {message && <p className="admin-feedback" role="status">{message}</p>}
-          <div className="admin-results" aria-busy={loading}>
+          <div className="admin-results" aria-busy={loading} tabIndex={users.length ? 0 : undefined}>
             {loading ? <p className="admin-placeholder" role="status">Đang tải danh sách…</p>
               : error ? <div className="admin-placeholder">
                 <p role="alert">{error}</p>
@@ -139,7 +139,7 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
                           {user.role === 'admin' ? 'Admin' : 'Member'}
                         </span></td>
                         <td><span className={user.is_active ? 'admin-pill admin-active' : 'admin-pill admin-locked'}>
-                          {user.is_active ? 'Active' : 'Locked'}
+                          {user.is_active ? 'Hoạt động' : 'Đã khóa'}
                         </span></td>
                         <td>
                           <div className="admin-row-actions">
@@ -172,7 +172,7 @@ export function AdminPage({ account, theme, toggleTheme, refreshSession }: Props
                 </table>
               ) : <p className="admin-placeholder">{query.trim() ? 'Không tìm thấy tài khoản.' : 'Chưa có tài khoản.'}</p>}
           </div>
-          {!loading && !error && (offset > 0 || hasMore) && (
+          {!loading && !error && (
             <nav className="admin-pagination" aria-label="Phân trang tài khoản">
               <button type="button" className="icon-button" aria-label="Trang trước" disabled={!offset}
                 onClick={() => goTo(Math.max(0, offset - pageSize))}><ChevronLeft size={20} aria-hidden="true" /></button>

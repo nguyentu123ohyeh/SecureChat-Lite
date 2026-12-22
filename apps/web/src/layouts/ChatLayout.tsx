@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  Archive, ArrowLeft, Bookmark, ChevronsUpDown, Globe, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound, X,
+  Archive, ArrowLeft, Bell, Bookmark, ChevronDown, FileText, FolderSearch, LogOut, Menu, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus, Search, Settings, ShieldCheck, UsersRound, X,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { AppOptions, clearDeviceNotifications, syncBadge, useWaitingUpdate } from '../components/AppOptions'
@@ -37,8 +37,9 @@ interface Props extends ThemeControls {
   onLogout: () => void
 }
 
-const smallScreen = '(max-width: 700px)'
+const smallScreen = '(max-width: 680px)'
 const defaultSidebarWidth = 292
+const directoryFilters = { all: 'Tất cả', direct: 'Cá nhân', group: 'Nhóm', archive: 'Lưu trữ' } as const
 const conversationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 function requestedId(key: 'chat' | 'message') {
@@ -61,9 +62,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [appOptions, setAppOptions] = useState(false)
   const waitingUpdate = useWaitingUpdate()
   const [globalSearch, setGlobalSearch] = useState(false)
-  const [library, setLibrary] = useState(false)
+  const [library, setLibrary] = useState<'document' | 'pins'>()
   const [conversationOptions, setConversationOptions] = useState(false)
-  const [archived, setArchived] = useState(false)
+  const [directoryFilter, setDirectoryFilter] = useState<keyof typeof directoryFilters>('all')
   const [saved, setSaved] = useState<string>()
   const [preferences, setPreferences] = useState<Record<string, ConversationPreference>>({})
   const [preferencesReady, setPreferencesReady] = useState(false)
@@ -84,8 +85,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const activeId = selected?.id
   const search = foldSearch(query.trim())
   const visible = conversations.filter(item =>
-    Boolean(preferences[item.id]?.archived) === archived
-    && (foldSearch(item.name).includes(search) || item.username?.includes(search)))
+    (search ? foldSearch(`${item.name} ${item.lastMessage?.text ?? ''}`).includes(search) || item.username?.includes(search)
+      : Boolean(preferences[item.id]?.archived) === (directoryFilter === 'archive')
+        && (directoryFilter === 'all' || directoryFilter === 'archive' || item.kind === directoryFilter)))
     .map(item => preferences[item.id]?.unread ? { ...item, unreadCount: Math.max(item.unreadCount ?? 0, 1) } : item)
   const pinned = visible.filter(item => preferences[item.id]?.pinned_at)
     .sort((left, right) => (preferences[right.id].pinned_at ?? '').localeCompare(preferences[left.id].pinned_at ?? ''))
@@ -102,7 +104,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       else history.pushState(null, '', url)
     }
     setSearchingMessages(false)
-    setLibrary(false)
+    setLibrary(undefined)
     setConversationOptions(false)
     setSelectedId(id)
     setRequestedMessage(message ?? null)
@@ -283,6 +285,11 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const notificationOptions = selected && selected.id !== saved
     ? <ConversationNotifications preference={preferences[selected.id]} direct={direct}
         onChange={fields => { void updatePreference(fields) }} /> : undefined
+  const infoOptions = selected && <div className="conversation-info-options">
+    {notificationOptions && <div className="conversation-info-notifications"><Bell size={17} aria-hidden="true" />{notificationOptions}</div>}
+    <button type="button" onClick={() => setLibrary('document')}><FileText size={17} aria-hidden="true" /><span>Tệp chia sẻ</span><ChevronDown size={14} aria-hidden="true" /></button>
+    <button type="button" onClick={() => setLibrary('pins')}><Pin size={17} aria-hidden="true" /><span>Tin nhắn đã ghim</span><ChevronDown size={14} aria-hidden="true" /></button>
+  </div>
 
   function resizeSidebar(width: number) {
     const next = Math.min(Math.max(250, Math.round(width)), 440)
@@ -350,44 +357,57 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       <aside id="conversation-sidebar" className="sidebar" aria-label="Hội thoại và tài khoản">
         <header className="sidebar-header directory-header">
           <h1 id="conversations-title" className="visually-hidden">Hội thoại</h1>
+          <details ref={accountMenu} className="account-menu" onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); closeAccountMenu() }
+          }}>
+            <summary className="icon-button account-summary" aria-label="Menu tài khoản" title="Menu tài khoản"><Menu size={17} /></summary>
+            <button className="account-drawer-dismiss" tabIndex={-1} type="button" aria-label="Đóng menu tài khoản" onClick={closeAccountMenu} />
+            <div className="account-popover">
+              <div className="account-drawer-header">
+                <Brand />
+                <button className="icon-button" type="button" aria-label="Đóng tài khoản" onClick={closeAccountMenu}><X size={18} /></button>
+              </div>
+              <div className="account-drawer-identity"><Avatar name={account.display_name} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
+              {account.role === 'admin' && <a href="#/admin/users"><ShieldCheck size={17} aria-hidden="true" /> Quản trị tài khoản</a>}
+              <button className="drawer-search" type="button" onClick={() => { closeAccountMenu(); setGlobalSearch(true) }}><FolderSearch size={17} />Tìm kiếm toàn hệ thống</button>
+              <button className="drawer-collapse" type="button" onClick={() => { closeAccountMenu(); setSidebarCollapsed(true) }}><PanelLeft size={17} />Thu gọn thanh hội thoại</button>
+              <div className="drawer-theme"><ThemeButton theme={theme} toggleTheme={toggleTheme} /></div>
+              <button type="button" onClick={() => { closeAccountMenu(); setChangingPassword(true) }}>Đổi mật khẩu</button>
+              <button type="button" onClick={signOut} disabled={signingOut}><LogOut size={17} />{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
+              {error && <p className="form-error" role="alert">{error}</p>}
+            </div>
+          </details>
           <label className="search-field sidebar-search">
-            <Search size={17} aria-hidden="true" />
-            <input ref={searchInput} type="search" placeholder="Tìm hội thoại hoặc nhân viên"
+            <Search size={15} aria-hidden="true" />
+            <input ref={searchInput} type="search" placeholder="Tìm hội thoại hoặc người"
               aria-label="Tìm hội thoại hoặc nhân viên" maxLength={100}
               value={query} onChange={event => { setQuery(event.target.value); setOpenError('') }} />
           </label>
-          <button type="button" className="icon-button" aria-label="Tạo cuộc trò chuyện mới"
-            title="Tạo cuộc trò chuyện mới" onClick={() => searchInput.current?.focus()}>
-            <Plus size={19} aria-hidden="true" />
+          <button type="button" className="icon-button" aria-label="Tạo nhóm"
+            title="Tạo nhóm" onClick={event => showGroupEditor(event.currentTarget)}>
+            <Plus size={17} aria-hidden="true" />
           </button>
         </header>
-        <div className="sidebar-tools directory-tools">
-          <div className="sidebar-utilities">
-            <button type="button" className="icon-button" title="Tìm kiếm toàn hệ thống" aria-label="Tìm kiếm toàn hệ thống"
-              onClick={() => setGlobalSearch(true)}><Globe size={18} /></button>
-            <button type="button" className="icon-button" title="Tin nhắn đã lưu" aria-label="Tin nhắn đã lưu"
-              onClick={() => { void showSaved() }}><Bookmark size={18} /></button>
-            <button type="button" className="icon-button" title="Hội thoại lưu trữ" aria-label="Hội thoại lưu trữ"
-              aria-pressed={archived} onClick={() => setArchived(value => !value)}><Archive size={18} /></button>
-          </div>
-          {waitingUpdate && <button className="secondary-button directory-update" type="button" onClick={() => setAppOptions(true)}>
-            Có bản cập nhật
-          </button>}
-          {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
+        <div className="directory-filter" aria-label="Lọc hội thoại">
+          {(Object.entries(directoryFilters) as [keyof typeof directoryFilters, string][]).map(([filter, label]) =>
+            <button key={filter} type="button" title={filter === 'archive' ? 'Hội thoại lưu trữ' : undefined}
+              aria-label={filter === 'archive' ? 'Hội thoại lưu trữ' : undefined}
+              aria-pressed={directoryFilter === filter} onClick={() => setDirectoryFilter(filter)}>
+              {filter === 'archive' && <Archive size={13} />}{label}
+            </button>)}
         </div>
         <nav className="conversation-list" aria-labelledby="conversations-title">
+          {waitingUpdate && <button className="secondary-button directory-update" type="button" onClick={() => setAppOptions(true)}>Có bản cập nhật</button>}
+          {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
           {chat.loadError ? <div className="sidebar-feedback">
             <p role="alert">{chat.loadError}</p>
             <button type="button" className="secondary-button" onClick={chat.refresh}>Thử lại</button>
           </div> : chat.loading ? <p className="sidebar-empty search-empty" role="status">Đang tải hội thoại…</p>
             : search && !visible.length ? <p className="sidebar-empty search-empty">Không tìm thấy hội thoại.</p> : (
             <>
-              {!!pinned.length && <ConversationSection label="Đã ghim" kind="direct" conversations={pinned}
-                selectedId={selected?.id} onSelect={selectConversation} />}
-              <ConversationSection kind="direct" conversations={regular.filter(item => item.kind === 'direct')}
+              {!!pinned.length && <h2 className="visually-hidden">Đã ghim</h2>}
+              <ConversationSection conversations={[...pinned, ...regular]} preferences={preferences}
                 selectedId={selected?.id} onSelect={selectConversation} />
-              <ConversationSection kind="group" conversations={regular.filter(item => item.kind === 'group')}
-                selectedId={selected?.id} onSelect={selectConversation} onCreateGroup={showGroupEditor} />
               {!conversations.length && (
                 <p className="sidebar-notice">Tìm nhân viên để bắt đầu chat cá nhân.</p>
               )}
@@ -415,42 +435,25 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         <footer className="account-footer">
           <div className="directory-footer-brand">
             <Brand />
+            <button type="button" className="icon-button" title="Tin nhắn đã lưu" aria-label="Tin nhắn đã lưu"
+              onClick={() => { void showSaved() }}><Bookmark size={15} /></button>
+            <button type="button" className="icon-button" title="Tìm kiếm toàn hệ thống" aria-label="Tìm kiếm toàn hệ thống"
+              onClick={() => setGlobalSearch(true)}><FolderSearch size={15} /></button>
             <button className="icon-button app-settings-button" aria-label="Ứng dụng và thông báo"
-              title="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings2 size={18} aria-hidden="true" /></button>
+              title="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings size={15} aria-hidden="true" /></button>
             <ThemeButton theme={theme} toggleTheme={toggleTheme} />
           </div>
-          <details ref={accountMenu} className="account-menu" onKeyDown={event => {
-            if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); closeAccountMenu() }
-          }}>
-            <summary className="account-profile" aria-label="Menu tài khoản" title="Menu tài khoản">
-              <Avatar name={account.display_name} />
-              <span className="account-names">
-                <strong>{account.display_name}</strong>
-                <span>@{account.username}</span>
-              </span>
-              <ChevronsUpDown size={16} className="account-chevron" aria-hidden="true" />
-            </summary>
-            <button className="account-drawer-dismiss" tabIndex={-1} type="button" aria-label="Đóng menu tài khoản" onClick={closeAccountMenu} />
-            <div className="account-popover">
-              <div className="account-drawer-header">
-                <Brand />
-                <button className="icon-button" type="button" aria-label="Đóng tài khoản" onClick={closeAccountMenu}><X size={18} /></button>
-              </div>
-              <div className="account-drawer-identity"><Avatar name={account.display_name} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
-              {account.role === 'admin' && (
-                <a href="#/admin/users">
-                  <ShieldCheck size={18} aria-hidden="true" /> Quản trị tài khoản
-                </a>
-              )}
-              <button type="button" onClick={() => { closeAccountMenu(); setChangingPassword(true) }}>Đổi mật khẩu</button>
-              <button type="button" onClick={signOut} disabled={signingOut}>
-                <LogOut size={18} aria-hidden="true" />
-                {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
-              </button>
-              {error && <p className="form-error" role="alert">{error}</p>}
-            </div>
-          </details>
         </footer>
+        <nav className="mobile-nav" aria-label="Điều hướng trên điện thoại">
+          <button type="button" onClick={() => { setQuery(''); setDirectoryFilter('all') }}>
+            <MessageSquare size={17} />Hội thoại
+            {conversations.some(item => item.unreadCount) && <span className="unread-count">
+              {conversations.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)}
+            </span>}
+          </button>
+          <button type="button" aria-label="Tin nhắn đã lưu" onClick={() => { void showSaved() }}><Bookmark size={17} />Đã lưu</button>
+          <button type="button" aria-label="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings size={17} />Cài đặt</button>
+        </nav>
       </aside>
       <div className="sidebar-resizer" role="separator" tabIndex={0} aria-label="Độ rộng danh sách hội thoại"
         aria-orientation="vertical" aria-controls="conversation-sidebar" aria-valuemin={250} aria-valuemax={440}
@@ -487,12 +490,14 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             title="Tìm trong hội thoại" onClick={() => setSearchingMessages(true)}><Search size={20} aria-hidden="true" /></button>}
           {selected?.kind === 'group' && selected.id !== saved ? <GroupInfoPanel key={selected.membershipId} conversation={selected}
             accountId={account.id} version={chat.socket.version} subscribe={chat.socket.subscribe}
-            onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} options={notificationOptions} />
-            : <ConversationInfo key={selected?.id} conversation={selected} options={notificationOptions} />}
+            onChange={refresh} onAccessLost={accessLost} handleAuthError={chat.handleAuthError} options={infoOptions} />
+            : <ConversationInfo key={selected?.id} conversation={selected} options={infoOptions} />}
+          {selected && <button type="button" className="icon-button conversation-more" aria-label="Tùy chọn hội thoại"
+            onClick={() => setConversationOptions(true)}><MoreHorizontal size={18} /></button>}
         </header>
         {selected ? <ChatThread key={selected.membershipId ?? selected.id} conversation={selected} accountId={account.id} {...chat.socket}
           onRefresh={chat.refresh} handleAuthError={chat.handleAuthError} searching={searchingMessages}
-          onCloseSearch={() => setSearchingMessages(false)} library={library} onCloseLibrary={() => setLibrary(false)}
+          onCloseSearch={() => setSearchingMessages(false)} library={library} onCloseLibrary={() => setLibrary(undefined)}
           saved={selected.id === saved} requestedMessage={requestedMessage} onLocated={located} viewer={account}
           muted={isMuted(preferences[selected.id])} /> : (
           <>
@@ -502,7 +507,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         )}
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
-      {appOptions && <AppOptions accountId={account.id} onClose={() => setAppOptions(false)} />}
+      {appOptions && <AppOptions accountId={account.id} theme={theme} toggleTheme={toggleTheme} onClose={() => setAppOptions(false)} />}
       {globalSearch && <MessageSearch conversations={conversations.filter(item => item.id !== saved)}
         onClose={() => setGlobalSearch(false)} onAuthError={chat.handleAuthError}
         onConversation={id => { setGlobalSearch(false); navigate(id) }}
@@ -510,7 +515,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         onLocate={(message, id) => { if (id) navigate(id, false, message) }} />}
       {conversationOptions && selected && <GroupDialog title={selected.name} pending={false} onClose={() => setConversationOptions(false)}>
         <div className="message-actions">
-          <button className="secondary-button" onClick={() => { setConversationOptions(false); setLibrary(true) }}>Kho thông tin hội thoại</button>
+          <button className="secondary-button" onClick={() => { setConversationOptions(false); setLibrary('document') }}>Kho thông tin hội thoại</button>
           <button className="secondary-button" onClick={() => { void setting('pinned', !preferences[selected.id]?.pinned_at) }}>
             {preferences[selected.id]?.pinned_at ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'}
           </button>

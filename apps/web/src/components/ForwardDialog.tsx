@@ -3,6 +3,7 @@ import { forwardMessage, listConversations, openDirect, searchPeople } from '../
 import type { Person } from '../services/chat'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { GroupDialog } from './GroupDialog'
+import { Avatar } from './Avatar'
 
 export function ForwardDialog({ source, messages, onClose, onDone, handleAuthError }: {
   source: string; messages: ChatMessage[]; onClose: () => void; onDone: () => void;
@@ -58,21 +59,26 @@ export function ForwardDialog({ source, messages, onClose, onDone, handleAuthErr
   return <GroupDialog title="Chuyển tiếp tin nhắn" pending={sending} onClose={onClose}>
     <fieldset disabled={sending}>
       <label htmlFor="forward-search">Tìm người dùng hoặc nhóm</label>
-      <input id="forward-search" type="search" value={query} onChange={event => setQuery(event.target.value)} />
-      <ul className="group-person-results">
+      <input id="forward-search" type="search" placeholder="Tìm tên người hoặc nhóm" value={query} onChange={event => setQuery(event.target.value)} />
+      <ul className="group-person-results forward-results">
         {conversations.filter(item => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(item =>
           <li key={item.id}><label className="forward-option"><input type="checkbox" checked={targets.includes(item.id)}
             aria-label={`Chọn ${item.name}`} onChange={event => setTargets(current => event.target.checked
               ? [...current, item.id].slice(0, 10) : current.filter(id => id !== item.id))} />
           <button type="button" className="conversation" onClick={() => void send(async () => [item.id])}>
-            {item.name} · {item.kind === 'group' ? 'Nhóm' : 'Hội thoại'}
+            <Avatar name={item.name} src={item.avatarUrl} group={item.kind === 'group'} />
+            <span>{item.name} · {item.kind === 'group' ? 'Nhóm' : 'Hội thoại'}</span>
           </button></label></li>)}
         {people.map(person => <li key={person.id}><button type="button" className="conversation"
-          onClick={() => void send(async () => [(await openDirect(person.id)).id])}>{person.display_name} · @{person.username}</button></li>)}
+          onClick={() => void send(async () => [(await openDirect(person.id)).id])}>
+          <Avatar name={person.display_name} /><span>{person.display_name} · @{person.username}</span>
+        </button></li>)}
       </ul>
-      {!!targets.length && <button type="button" className="primary-button" onClick={() => void send(async () => targets)}>
-        Chuyển tiếp đến {targets.length} hội thoại
-      </button>}
+      <footer><button type="button" className="secondary-button" onClick={onClose}>Hủy</button>
+        <button type="button" className="primary-button" disabled={!targets.length} onClick={() => void send(async () => targets)}>
+          {targets.length ? `Chuyển tiếp đến ${targets.length} hội thoại` : 'Xác nhận chuyển tiếp'}
+        </button>
+      </footer>
       {error && <p role="alert" className="form-error">{error}</p>}
       {sending && <p role="status">Đang chuyển tiếp…</p>}
     </fieldset>

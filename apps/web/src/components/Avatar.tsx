@@ -1,4 +1,3 @@
-import { UsersRound } from 'lucide-react'
 import { useState } from 'react'
 
 interface Props {
@@ -6,6 +5,8 @@ interface Props {
   src?: string
   group?: boolean
 }
+
+const palette = ['blue', 'rose', 'green', 'gold', 'violet']
 
 function localImage(src: string | undefined) {
   if (!src) return undefined
@@ -25,14 +26,17 @@ function localImage(src: string | undefined) {
 export function Avatar({ name, src, group }: Props) {
   const [unavailable, setUnavailable] = useState<string>()
   const image = localImage(src)
-  const initials = name.trim().split(/\s+/).slice(0, 2)
+  const words = name.trim().split(/\s+/)
+  const initials = (group ? words.slice(-2) : words.slice(0, 2))
     .map(word => Array.from(word)[0]).join('').toLocaleUpperCase('vi')
+  const tone = Array.from(name.normalize('NFC').toLocaleLowerCase('vi')).reduce(
+    (hash, character) => (Math.imul(hash, 31) + (character.codePointAt(0) ?? 0)) >>> 0, 0)
   return (
-    <span className={group ? 'avatar avatar-group' : 'avatar'} aria-hidden="true">
+    <span className={group ? 'avatar avatar-group' : 'avatar'} data-tone={group ? 'green' : palette[tone % palette.length]} aria-hidden="true">
       {image && image !== unavailable
         ? <img src={image} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
           onError={() => setUnavailable(image)} />
-        : group ? <UsersRound size={18} aria-hidden="true" /> : initials}
+        : initials}
     </span>
   )
 }

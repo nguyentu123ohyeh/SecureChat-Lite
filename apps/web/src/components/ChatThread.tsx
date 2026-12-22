@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronDown, Pin } from 'lucide-react'
 import { ApiError } from '../services/auth'
 import { attachmentError, fileSize, getAttachmentLimits, supportedExtensions, uploadAttachments } from '../services/attachments'
 import type { AttachmentLimits } from '../services/attachments'
@@ -42,7 +43,7 @@ interface Props {
   handleAuthError: (error: unknown) => boolean
   searching: boolean
   onCloseSearch: () => void
-  library: boolean
+  library?: 'document' | 'pins'
   onCloseLibrary: () => void
   saved?: boolean
   requestedMessage?: string | null
@@ -540,8 +541,15 @@ export function ChatThread({
         canPin={canPin} selected={selected} onFiles={sending || editing ? undefined : selectFiles}
         receipt={receipt?.id === lastOwn ? receipt : undefined}
         toolbar={(pins.length > 0 || mentionAlert || pinAlert || groupActivity || contextual || selected.size > 0) && <div className="thread-toolbar">
-          {!!pins.length && <><button onClick={() => { void locate(pins[0].id) }}>Ghim · {pins[0].text || pins[0].attachments[0]?.original_filename}</button>
-            <button onClick={() => setPinDialog(true)}>{pins.length} tin đã ghim</button></>}
+          {!!pins.length && <div className="pinned-strip">
+            <button className="pinned-preview" aria-label={`Ghim · ${pins[0].text || pins[0].attachments[0]?.original_filename || 'Tin nhắn'}`}
+              onClick={() => { void locate(pins[0].id) }}>
+              <Pin size={15} aria-hidden="true" />
+              <span><strong>Tin nhắn đã ghim</strong><small>{pins[0].text || pins[0].attachments[0]?.original_filename}</small></span>
+            </button>
+            <button className="pinned-expand" aria-label={`${pins.length} tin đã ghim`} title={`${pins.length} tin đã ghim`}
+              onClick={() => setPinDialog(true)}><ChevronDown size={15} aria-hidden="true" /></button>
+          </div>}
           {mentionAlert && <button onClick={() => { void locate(mentionAlert); setMentionAlert(undefined) }}>@ Có tin nhắc đến bạn</button>}
           {pinAlert && <button onClick={() => { setPinAlert(false); setPinDialog(true) }}>Có tin mới được ghim</button>}
           {groupActivity && <button onClick={() => { void locate(groupActivity); setGroupActivity(undefined) }}>
@@ -589,7 +597,7 @@ export function ChatThread({
           setForwarding(undefined); setSelected(new Set()); setNotice('Đã chuyển tiếp tin nhắn.'); onRefresh()
         }} />}
       {(searching || library) && <MessageSearch id={id} onClose={library ? onCloseLibrary : onCloseSearch}
-        library={library} accountId={accountId} participants={group?.members.map(item => item.user) ?? (conversation.peerId
+        library={Boolean(library)} initialLibraryTab={library} accountId={accountId} participants={group?.members.map(item => item.user) ?? (conversation.peerId
           ? [viewer, { id: conversation.peerId, display_name: conversation.name, username: conversation.username ?? '' }] : [viewer])}
         administrators={group?.members.filter(item => item.role !== 'member').map(item => item.user.display_name)}
         description={group?.description ?? conversation.name} pins={pins} revision={pinRevision} onAuthError={handleAuthError}

@@ -77,17 +77,20 @@ export const MessageAttachment = memo(function MessageAttachment({ file, own, on
 
   return (
     <div className="message-attachment">
-      {(url || (isPdf || isText) && !file.deleted_at) && !imageUnavailable && (
+      {url && !isText && !isPdf && !imageUnavailable && (
         <button type="button" className="attachment-thumbnail"
           aria-label={`Xem trước ${file.original_filename}`} onClick={() => { setError(''); setDialog('preview') }}>
-          {isText || isPdf ? <span className="video-thumbnail"><FileText size={20} aria-hidden="true" />
-            {isPdf ? 'Xem PDF' : 'Xem văn bản'}</span>
-            : isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
+          {isVideo ? <span className="video-thumbnail"><Play size={24} aria-hidden="true" /> Xem video</span>
             : <img src={url} loading="lazy" decoding="async" alt={file.original_filename} onError={() => setImageUnavailable(true)} />}
         </button>
       )}
       <div className="attachment-file-row">
-        <span className="attachment-icon"><Icon size={18} aria-hidden="true" /></span>
+        {(isText || isPdf) && !file.deleted_at && !imageUnavailable
+          ? <button type="button" className="attachment-icon attachment-preview-button" aria-label={`Xem trước ${file.original_filename}`}
+              title={`Xem trước ${file.original_filename}`} onClick={() => { setError(''); setDialog('preview') }}>
+              <Icon size={18} aria-hidden="true" />
+            </button>
+          : <span className="attachment-icon"><Icon size={18} aria-hidden="true" /></span>}
         <div className="attachment-description">
           <strong className="attachment-name">{file.original_filename}</strong>
           <span className="muted">{file.file_extension.toUpperCase()} · {fileSize(file.file_size)}</span>

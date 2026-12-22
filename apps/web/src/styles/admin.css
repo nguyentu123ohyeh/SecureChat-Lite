@@ -79,13 +79,6 @@
   .admin-topbar-actions { gap: 6px; }
   .admin-topbar-actions > .avatar, .admin-back span { display: none; }
   .admin-title { flex-wrap: wrap; margin-bottom: 16px; }
-  .admin-directory-header { align-items: stretch; flex-direction: column; }
-  .admin-search { width: 100%; }
-  .admin-table, .admin-table tbody { display: block; }
-  .admin-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .admin-table tr { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 3px 8px; padding: 8px 1px; border-top: 1px solid var(--border); }
-  .admin-table tbody tr:last-child { border-bottom: 1px solid var(--border); }
-  .admin-table td { padding: 0; border: 0; }
-  .admin-table td:nth-child(2) { grid-column: 2; justify-self: end; }
-  .admin-row-actions .icon-button { width: 39px; height: 39px; }
+  .admin-directory-header { align-items: start; flex-direction: column; }
+  .admin-table { min-width: 630px; }
 }

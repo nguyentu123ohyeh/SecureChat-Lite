@@ -1,4 +1,4 @@
-import { ArrowDown, Ellipsis, MessagesSquare, Pin } from 'lucide-react'
+import { ArrowDown, Check, CheckCheck, Copy, Ellipsis, Eye, Forward, MessagesSquare, Pencil, Pin, Reply, SquareCheck, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
 import type { ChatMessage, Conversation } from '../types/chat'
@@ -51,6 +51,7 @@ export function MessageTimeline({
   const lastAvailable = messages.filter(message => !message.recalled && !message.system).at(-1)?.id
   const [atEnd, setAtEnd] = useState(true)
   const [menuId, setMenuId] = useState<string>()
+  const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number; element?: HTMLElement; ignoreClickUntil?: number }>()
   const [recalling, setRecalling] = useState(false)
   const hold = useRef<{ id: number; pointer: number; x: number; y: number }>(null)
   const recentTouch = useRef<{ message: string; at: number }>(null)
@@ -64,12 +65,14 @@ export function MessageTimeline({
 
   useEffect(() => () => window.clearTimeout(hold.current?.id), [])
 
-  function openMenu(id: string) {
+  function openMenu(id: string, x: number, y: number, touch = false) {
     if (menuId === id) return
     if (document.activeElement instanceof HTMLElement && document.activeElement.matches('input, textarea')) {
       document.activeElement.blur()
     }
     setRecalling(false)
+    const element = document.getElementById(`message-${id}`)?.querySelector<HTMLElement>('.message-content')
+    setMenuAnchor({ x, y, element: element ?? undefined, ignoreClickUntil: touch ? performance.now() + 350 : undefined })
     setMenuId(id)
   }
 
@@ -200,15 +203,16 @@ export function MessageTimeline({
                     || (touch?.message === message.id && performance.now() - touch.at < 1500
                       && (!native.pointerType || matchMedia('(hover: none)').matches))) return
                   cancelHold()
-                  openMenu(message.id)
+                  openMenu(message.id, event.clientX, event.clientY)
                 }}
                 onPointerDown={event => {
                   if (!onAction || message.recalled || event.pointerType !== 'touch' || !event.isPrimary
                     || (event.target as Element).closest('button, a, input, video, audio')) return
                   cancelHold()
                   recentTouch.current = { message: message.id, at: performance.now() }
+                  const { clientX, clientY } = event
                   hold.current = {
-                    id: window.setTimeout(() => { hold.current = null; openMenu(message.id) }, 520),
+                    id: window.setTimeout(() => { hold.current = null; openMenu(message.id, clientX, clientY, true) }, 520),
                     pointer: event.pointerId, x: event.clientX, y: event.clientY,
                   }
                 }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
@@ -219,16 +223,7 @@ export function MessageTimeline({
                 }}>
               <Avatar name={message.sender.name} src={message.sender.avatarUrl} />
               <div className="message-content">
-                <div className="message-meta">
-                  <strong>{own ? 'Bạn' : message.sender.name}</strong>
-                  <MessageTime sentAt={message.sentAt} />
-                  {pinIds.has(message.id) && <span className="message-pin" title="Tin nhắn đã ghim" aria-label="Tin nhắn đã ghim">
-                    <Pin size={13} aria-hidden="true" />
-                  </span>}
-                  {message.editedAt && <span className="muted">Đã chỉnh sửa</span>}
-                  {onAction && !message.recalled && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
-                    onClick={() => openMenu(message.id)}><Ellipsis size={16} aria-hidden="true" /></button>}
-                </div>
+                {!own && !continuesGroup && conversation?.kind === 'group' && <strong className="message-author">{message.sender.name}</strong>}
                 {message.recalled && <p className="message-recalled">Tin nhắn đã được thu hồi</p>}
                 {message.forwarded && <span className="muted">Đã chuyển tiếp</span>}
                 {message.reply ? <button type="button" className="message-quote" onClick={() => onLocate?.(message.reply!.id)}>
@@ -242,9 +237,19 @@ export function MessageTimeline({
                     own={file.uploader_id === accountId}
                     onRemoved={attachmentId => onRemoveAttachment?.(message.id, attachmentId)} />)}
                 </div>}
-                {receipt?.id === message.id && <small className="muted">{receipt.count > 0
-                  ? conversation?.kind === 'group' ? `Đã đọc · ${receipt.count}` : 'Đã đọc' : 'Đã gửi'}</small>}
+                <span className="message-meta">
+                  {message.editedAt && <span className="message-edited">Đã chỉnh sửa</span>}
+                  <MessageTime sentAt={message.sentAt} />
+                  {pinIds.has(message.id) && <Pin size={12} aria-label="Tin nhắn đã ghim" />}
+                  {receipt?.id === message.id && (receipt.count > 0
+                    ? <CheckCheck size={13} aria-label={conversation?.kind === 'group' ? `Đã đọc · ${receipt.count}` : 'Đã đọc'} />
+                    : <Check size={13} aria-label="Đã gửi" />)}
+                </span>
               </div>
+              {onAction && !message.recalled && <button type="button" className="icon-button message-more" aria-label="Thao tác tin nhắn"
+                onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); openMenu(message.id, rect.left, rect.bottom) }}>
+                <Ellipsis size={16} aria-hidden="true" />
+              </button>}
               </div>}
               {!!selected?.size && !message.system && !message.recalled && <label className="message-selection">
                 <input type="checkbox" checked={selected.has(message.id)} onChange={() => onAction?.('select', message)} /> Chọn tin
@@ -254,24 +259,25 @@ export function MessageTimeline({
         })}
       </ol>
       {menu && <GroupDialog title={recalling ? 'Thu hồi tin nhắn?' : 'Thao tác tin nhắn'} pending={false}
+        anchor={recalling ? undefined : menuAnchor}
         onClose={() => setMenuId(undefined)}>
         {recalling ? <>
           <p className="dialog-description">Tin nhắn sẽ biến mất trong ứng dụng. Các bản sao đã lưu hoặc tải xuống vẫn có thể tồn tại.</p>
           <footer><button type="button" className="secondary-button" onClick={() => setRecalling(false)}>Quay lại</button>
             <button type="button" className="primary-button danger-button" onClick={() => act('recall')}>Thu hồi</button></footer>
         </> : <div className="message-actions">
-          {menu.text && <button type="button" className="secondary-button" onClick={() => act('copy')}>Sao chép</button>}
           {!menu.recalled && <>
-            <button type="button" className="secondary-button" onClick={() => act('reply')}>Trả lời</button>
-            <button type="button" className="secondary-button" onClick={() => act('forward')}>Chuyển tiếp</button>
-            <button type="button" className="secondary-button" onClick={() => act('select')}>Chọn tin nhắn</button>
+            <button type="button" className="secondary-button" onClick={() => act('reply')}><Reply size={16} />Trả lời</button>
+            {menu.text && <button type="button" className="secondary-button" onClick={() => act('copy')}><Copy size={16} />Sao chép</button>}
             {canPin && <button type="button" className="secondary-button" onClick={() => act('pin')}>
-              {pinIds.has(menu.id) ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
+              <Pin size={16} />{pinIds.has(menu.id) ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}
             </button>}
-            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('readers')}>Đã đọc</button>}
-            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}>Chỉnh sửa</button>}
-            <button type="button" className="secondary-button" onClick={() => act('hide')}>Xóa ở phía tôi</button>
-            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => setRecalling(true)}>Thu hồi với mọi người</button>}
+            <button type="button" className="secondary-button" onClick={() => act('forward')}><Forward size={16} />Chuyển tiếp</button>
+            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('edit')}><Pencil size={16} />Chỉnh sửa</button>}
+            {menu.sender.id === accountId && <button type="button" className="secondary-button" onClick={() => act('readers')}><Eye size={16} />Đã đọc</button>}
+            {menu.sender.id === accountId && <button type="button" className="secondary-button message-danger" onClick={() => setRecalling(true)}><Trash2 size={16} />Thu hồi với mọi người</button>}
+            <button type="button" className="secondary-button message-danger" onClick={() => act('hide')}><Trash2 size={16} />Xóa ở phía tôi</button>
+            <button type="button" className="secondary-button message-select-action" onClick={() => act('select')}><SquareCheck size={16} />Chọn tin nhắn</button>
           </>}
         </div>}
       </GroupDialog>}

@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowUp, Paperclip, X } from 'lucide-react'
+import { Paperclip, Send, X } from 'lucide-react'
 import { fileSize, supportedExtensions } from '../services/attachments'
 import { EmojiPicker } from './EmojiPicker'
 
@@ -83,11 +83,6 @@ export function ChatComposer({
         disabled={offline} onClick={onSend}>Gửi lại</button>}
       {sending && progress === undefined && <p className="composer-note" role="status">Đang gửi…</p>}
       {notice && <p className="composer-note" role="status">{notice}</p>}
-      {context && <div className="composer-context">
-        <div><strong>{context.title}</strong><p>{context.text}</p></div>
-        <button type="button" className="icon-button" aria-label="Bỏ thao tác tin nhắn" disabled={sending}
-          onClick={onCancelContext}><X size={16} aria-hidden="true" /></button>
-      </div>}
       {!!files.length && <ul className="composer-files" aria-label="Tệp đang chuẩn bị gửi">
         {files.map((file, index) => <li key={`${index}:${file.name}`}>
           <Paperclip size={16} aria-hidden="true" />
@@ -130,6 +125,13 @@ export function ChatComposer({
           title="Đính kèm tệp" onClick={() => picker.current?.click()}>
           <Paperclip size={20} aria-hidden="true" />
         </button>
+        <div className="composer-field">
+        {context && <div className="composer-context">
+          <div><strong>{context.title}</strong><p>{context.text}</p></div>
+          <button type="button" className="icon-button" aria-label="Bỏ thao tác tin nhắn" disabled={sending}
+            onClick={onCancelContext}><X size={16} aria-hidden="true" /></button>
+        </div>}
+        <div className="composer-input">
         <EmojiPicker disabled={!onSend || sending} onPick={emoji => {
           const start = input.current?.selectionStart ?? draft.length
           const end = input.current?.selectionEnd ?? start
@@ -171,8 +173,10 @@ export function ChatComposer({
             const images = Array.from(event.clipboardData.files).filter(file => file.type.startsWith('image/'))
             if (onFiles && !sending && images.length) { event.preventDefault(); onFiles(images) }
           }} />
+        </div>
+        </div>
         <button className="send-button" disabled={!onSend || sending || !canSend} aria-label="Gửi tin nhắn">
-          <ArrowUp size={19} aria-hidden="true" />
+          <Send size={17} aria-hidden="true" />
         </button>
       </form>
       {!onSend && <p className="composer-note">Chọn một hội thoại để gửi tin nhắn.</p>}

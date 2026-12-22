@@ -93,7 +93,9 @@ function keyBytes(key: string) {
 type PushSettings = { public_key: string | null; enabled: boolean }
 type PreviewMode = 'generic' | 'sender' | 'content'
 
-export function AppOptions({ accountId, onClose }: { accountId: string; onClose: () => void }) {
+export function AppOptions({ accountId, onClose, theme, toggleTheme }: {
+  accountId: string; onClose: () => void; theme: 'light' | 'dark'; toggleTheme: () => void
+}) {
   const [worker, setWorker] = useState<ServiceWorkerRegistration>()
   const [active, setActive] = useState(false)
   const [deviceSubscription, setDeviceSubscription] = useState<PushSubscription | null>(null)
@@ -269,13 +271,8 @@ export function AppOptions({ accountId, onClose }: { accountId: string; onClose:
 
   return <GroupDialog title="Ứng dụng và thông báo" pending={pending} onClose={onClose}>
     <div className="app-options">
-      {standalone ? <p>SecureChat Lite đang chạy ở chế độ ứng dụng.</p> : <>
-        {canInstall && <button className="primary-button" onClick={() => { void install() }}>Cài đặt ứng dụng</button>}
-        <p>iPhone hoặc iPad · Mở bằng Safari, chọn Chia sẻ rồi Thêm vào MH chính.</p>
-        <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
-      </>}
+      <label>Giao diện<select value={theme} onChange={toggleTheme}><option value="light">Sáng</option><option value="dark">Tối</option></select></label>
       {(waiting || updateAvailable || releaseChanged) && <button className="secondary-button" onClick={updateApp}>Cập nhật và tải lại</button>}
-      {!waiting && worker && <button className="secondary-button" onClick={() => { void checkUpdate() }}>Kiểm tra bản cập nhật</button>}
       {settings?.public_key && pushSupported
         ? <button className="secondary-button" disabled={pending} aria-pressed={settings.enabled}
           onClick={() => { void togglePush() }}>{settings.enabled ? 'Tắt thông báo tin nhắn' : 'Bật thông báo tin nhắn'}</button>
@@ -289,14 +286,20 @@ export function AppOptions({ accountId, onClose }: { accountId: string; onClose:
       </label>}
       {preview && preview !== 'generic' && <p>Màn hình khóa có thể hiển thị thông tin đã chọn.</p>}
       <p>Để chia sẻ trạng thái Online, mở Thông tin hội thoại trong chat cá nhân.</p>
-      <label><input type="checkbox" checked={sound} onChange={event => {
+      <label className="app-option-check"><input type="checkbox" checked={sound} onChange={event => {
         setSound(event.target.checked)
         localStorage.setItem('securechat-notification-sound', event.target.checked ? 'on' : 'off')
       }} /> Âm thanh thông báo</label>
       {status && <p role="status">{status}</p>}
       <EncryptionDevices accountId={accountId} />
       <details>
-        <summary>Thông tin phiên bản và chẩn đoán</summary>
+        <summary>Cài đặt, cập nhật và chẩn đoán</summary>
+        {standalone ? <p>SecureChat Lite đang chạy ở chế độ ứng dụng.</p> : <>
+          {canInstall && <button className="primary-button" onClick={() => { void install() }}>Cài đặt ứng dụng</button>}
+          <p>iPhone hoặc iPad · Mở bằng Safari, chọn Chia sẻ rồi Thêm vào MH chính.</p>
+          <p>Android · Mở bằng Chrome, chọn Cài đặt ứng dụng hoặc Thêm vào màn hình chính.</p>
+        </>}
+        {!waiting && worker && <button className="secondary-button" onClick={() => { void checkUpdate() }}>Kiểm tra bản cập nhật</button>}
         <p>Frontend · {import.meta.env.VITE_RELEASE_ID || 'development'}</p>
         <p>Backend · {backend?.revision ?? 'Chưa xác minh'}</p>
         {backend?.schema && <p>Schema · {backend.schema}</p>}

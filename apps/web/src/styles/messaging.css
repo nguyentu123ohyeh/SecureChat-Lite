@@ -54,7 +54,7 @@
   .message { -webkit-touch-callout: none; touch-action: pan-y; }
   .message-content > p { -webkit-user-select: none; user-select: none; }
 }
-@media (max-width: 700px) {
+@media (max-width: 680px) {
   html:has(.workspace), body:has(.workspace) { overflow: hidden; overscroll-behavior: none; }
   .workspace { position: fixed; inset-inline: 0; top: var(--viewport-offset, 0px); }
   .workspace[data-keyboard] .composer-area { padding-bottom: 8px; }
