@@ -81,7 +81,7 @@ self.addEventListener('push', event => {
       count > 0 ? self.navigator.setAppBadge?.(count)?.catch(() => {}) : self.navigator.clearAppBadge?.()?.catch(() => {}),
       self.registration.showNotification(state.sender || 'SecureChat Lite', {
       body: state.content || bodies.get(kind) || 'Bạn có tin nhắn mới.',
-      icon: '/icons/icon-192.png',
+      icon: '/icons/brand-192.png',
       tag: kind === 'mention' ? 'securechat-mention' : 'securechat-message',
       silent: !sound || windows.some(client => client.visibilityState === 'visible'),
       data: { id, message },

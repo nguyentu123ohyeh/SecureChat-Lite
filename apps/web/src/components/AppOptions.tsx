@@ -103,6 +103,7 @@ export function AppOptions({ accountId, onClose }: { accountId: string; onClose:
   const [preview, setPreview] = useState<PreviewMode>()
   const [status, setStatus] = useState('')
   const [backend, setBackend] = useState<{ revision: string; schema: string }>()
+  const [publishedFrontend, setPublishedFrontend] = useState<string>()
   const [pending, setPending] = useState(false)
   const [canInstall, setCanInstall] = useState(Boolean(installPrompt))
   const [sound, setSound] = useState(() => localStorage.getItem('securechat-notification-sound') === 'on')
@@ -153,6 +154,11 @@ export function AppOptions({ accountId, onClose }: { accountId: string; onClose:
     void request('release', { signal: controller.signal, cache: 'no-store' }).then(async response => {
       const release = await response.json()
       if (!controller.signal.aborted) setBackend(release)
+    }).catch(() => {})
+    void fetch('/release.json', { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok) return
+      const release = await response.json() as { revision?: string }
+      if (!controller.signal.aborted && typeof release.revision === 'string') setPublishedFrontend(release.revision)
     }).catch(() => {})
     void request('push/preview', { signal: controller.signal }).then(async response => {
       const value = await response.json() as { mode: PreviewMode }
@@ -249,8 +255,8 @@ export function AppOptions({ accountId, onClose }: { accountId: string; onClose:
     update.postMessage('UPDATE')
   }
 
-  const releaseChanged = backend?.revision && backend.revision !== 'development'
-    && import.meta.env.VITE_RELEASE_ID && backend.revision !== import.meta.env.VITE_RELEASE_ID
+  const releaseChanged = publishedFrontend && publishedFrontend !== 'development'
+    && import.meta.env.VITE_RELEASE_ID && publishedFrontend !== import.meta.env.VITE_RELEASE_ID
 
   async function checkUpdate() {
     if (!worker) return

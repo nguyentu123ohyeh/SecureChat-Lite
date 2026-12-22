@@ -183,8 +183,10 @@ export function MessageTimeline({
           const date = new Date(message.sentAt)
           const previous = messages[index - 1]
           const newDay = !previous || new Date(previous.sentAt).toDateString() !== date.toDateString()
+          const continuesGroup = !newDay && !previous.system && !previous.recalled && !message.recalled
+            && previous.sender.id === message.sender.id && message.id !== unreadId
           return (
-            <li className="message-entry" key={message.id} id={`message-${message.id}`}>
+            <li className={`message-entry${continuesGroup ? ' message-entry-continuation' : ''}`} key={message.id} id={`message-${message.id}`}>
               {newDay && <div className="message-day"><time dateTime={message.sentAt}>{dateLabel.format(date)}</time></div>}
               {message.id === unreadId && <div className="unread-divider">Tin nhắn chưa đọc</div>}
               {message.system ? <div className="system-activity">{message.text} <MessageTime sentAt={message.sentAt} /></div> :

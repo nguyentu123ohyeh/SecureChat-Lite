@@ -10,6 +10,7 @@ import { ApiError, getAccount, request } from './services/auth'
 import { clearDrafts } from './services/drafts'
 import type { Account } from './types/chat'
 import './styles/app.css'
+import './styles/redesign.css'
 
 type SessionState = { status: 'loading' | 'unavailable' } | { status: 'ready'; account: Account | null }
 

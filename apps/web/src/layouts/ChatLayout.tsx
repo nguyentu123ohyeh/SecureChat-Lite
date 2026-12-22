@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  Archive, ArrowLeft, Bookmark, ChevronsUpDown, Globe, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound,
+  Archive, ArrowLeft, Bookmark, ChevronsUpDown, Globe, LogOut, MessageSquare, PanelLeft, Plus, Search, Settings2, ShieldCheck, UsersRound, X,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { AppOptions, clearDeviceNotifications, syncBadge, useWaitingUpdate } from '../components/AppOptions'
@@ -38,6 +38,7 @@ interface Props extends ThemeControls {
 }
 
 const smallScreen = '(max-width: 700px)'
+const defaultSidebarWidth = 292
 const conversationId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 function requestedId(key: 'chat' | 'message') {
@@ -75,6 +76,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const lastConversationButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
+  const accountMenu = useRef<HTMLDetailsElement>(null)
   const chat = useChat(query.trim(), onLogout)
   useNotificationSound(account.id, chat.socket.subscribe, preferencesReady ? preferences : null)
   const { conversations, refresh } = chat
@@ -288,6 +290,12 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
     setSidebarWidth(next)
   }
 
+  function closeAccountMenu() {
+    if (!accountMenu.current) return
+    accountMenu.current.open = false
+    accountMenu.current.querySelector('summary')?.focus()
+  }
+
   function startResize(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -340,33 +348,20 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   return (
     <main ref={workspace} className={`workspace${selected ? ' workspace-selected' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <aside id="conversation-sidebar" className="sidebar" aria-label="Hội thoại và tài khoản">
-        <header className="sidebar-header">
-          <Brand />
-          <div className="sidebar-header-actions">
-            <button className="icon-button app-settings-button" aria-label="Ứng dụng và thông báo"
-              title="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings2 size={19} aria-hidden="true" /></button>
-            <ThemeButton theme={theme} toggleTheme={toggleTheme} />
-          </div>
-        </header>
-        <div className="sidebar-tools">
-          {waitingUpdate && <button className="secondary-button" type="button" onClick={() => setAppOptions(true)}>
-            Có bản cập nhật
-          </button>}
-          <div className="sidebar-title">
-            <h1 id="conversations-title">Hội thoại</h1>
-            <span className="new-conversation">
-              <button type="button" className="icon-button" aria-label="Tạo cuộc trò chuyện mới"
-                title="Tạo cuộc trò chuyện mới" onClick={() => searchInput.current?.focus()}>
-                <Plus size={21} aria-hidden="true" />
-              </button>
-            </span>
-          </div>
+        <header className="sidebar-header directory-header">
+          <h1 id="conversations-title" className="visually-hidden">Hội thoại</h1>
           <label className="search-field sidebar-search">
             <Search size={17} aria-hidden="true" />
             <input ref={searchInput} type="search" placeholder="Tìm hội thoại hoặc nhân viên"
               aria-label="Tìm hội thoại hoặc nhân viên" maxLength={100}
               value={query} onChange={event => { setQuery(event.target.value); setOpenError('') }} />
           </label>
+          <button type="button" className="icon-button" aria-label="Tạo cuộc trò chuyện mới"
+            title="Tạo cuộc trò chuyện mới" onClick={() => searchInput.current?.focus()}>
+            <Plus size={19} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="sidebar-tools directory-tools">
           <div className="sidebar-utilities">
             <button type="button" className="icon-button" title="Tìm kiếm toàn hệ thống" aria-label="Tìm kiếm toàn hệ thống"
               onClick={() => setGlobalSearch(true)}><Globe size={18} /></button>
@@ -375,6 +370,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             <button type="button" className="icon-button" title="Hội thoại lưu trữ" aria-label="Hội thoại lưu trữ"
               aria-pressed={archived} onClick={() => setArchived(value => !value)}><Archive size={18} /></button>
           </div>
+          {waitingUpdate && <button className="secondary-button directory-update" type="button" onClick={() => setAppOptions(true)}>
+            Có bản cập nhật
+          </button>}
           {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
         </div>
         <nav className="conversation-list" aria-labelledby="conversations-title">
@@ -415,7 +413,15 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </section>}
         </nav>
         <footer className="account-footer">
-          <details className="account-menu">
+          <div className="directory-footer-brand">
+            <Brand />
+            <button className="icon-button app-settings-button" aria-label="Ứng dụng và thông báo"
+              title="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings2 size={18} aria-hidden="true" /></button>
+            <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+          </div>
+          <details ref={accountMenu} className="account-menu" onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); closeAccountMenu() }
+          }}>
             <summary className="account-profile" aria-label="Menu tài khoản" title="Menu tài khoản">
               <Avatar name={account.display_name} />
               <span className="account-names">
@@ -424,13 +430,19 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
               </span>
               <ChevronsUpDown size={16} className="account-chevron" aria-hidden="true" />
             </summary>
+            <button className="account-drawer-dismiss" tabIndex={-1} type="button" aria-label="Đóng menu tài khoản" onClick={closeAccountMenu} />
             <div className="account-popover">
+              <div className="account-drawer-header">
+                <Brand />
+                <button className="icon-button" type="button" aria-label="Đóng tài khoản" onClick={closeAccountMenu}><X size={18} /></button>
+              </div>
+              <div className="account-drawer-identity"><Avatar name={account.display_name} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
               {account.role === 'admin' && (
                 <a href="#/admin/users">
                   <ShieldCheck size={18} aria-hidden="true" /> Quản trị tài khoản
                 </a>
               )}
-              <button type="button" onClick={() => setChangingPassword(true)}>Đổi mật khẩu</button>
+              <button type="button" onClick={() => { closeAccountMenu(); setChangingPassword(true) }}>Đổi mật khẩu</button>
               <button type="button" onClick={signOut} disabled={signingOut}>
                 <LogOut size={18} aria-hidden="true" />
                 {signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
@@ -442,7 +454,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
       </aside>
       <div className="sidebar-resizer" role="separator" tabIndex={0} aria-label="Độ rộng danh sách hội thoại"
         aria-orientation="vertical" aria-controls="conversation-sidebar" aria-valuemin={250} aria-valuemax={440}
-        aria-valuenow={sidebarWidth ?? 320} onKeyDown={resizeWithKey} onPointerDown={startResize}
+        aria-valuenow={sidebarWidth ?? defaultSidebarWidth} onKeyDown={resizeWithKey} onPointerDown={startResize}
         onPointerMove={event => { if (drag.current) resizeSidebar(drag.current.width + event.clientX - drag.current.x) }}
         onLostPointerCapture={() => { drag.current = null }} />
       <section className="chat-panel" aria-labelledby="chat-title">

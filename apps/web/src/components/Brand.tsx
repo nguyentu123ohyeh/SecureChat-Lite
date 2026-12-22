@@ -1,9 +1,7 @@
-import { MessageSquareText } from 'lucide-react'
-
 export function Brand() {
   return (
     <div className="brand">
-      <span className="brand-mark"><MessageSquareText size={19} aria-hidden="true" /></span>
+      <img className="brand-mark" src="/icons/brand-192.png" alt="" width={34} height={34} />
       <span>SecureChat <span className="brand-edition">Lite</span></span>
     </div>
   )
