@@ -27,7 +27,6 @@
 .conversation-section h2 { color: var(--text-secondary); font-size: .77rem; }
 .conversation-section ul { gap: 4px; }
 .conversation { min-height: 63px; border-radius: 12px; padding-inline: 10px; }
-.conversation[aria-current="true"] { box-shadow: inset 3px 0 var(--accent); }
 .conversation .avatar, .chat-header > .avatar { width: 40px; height: 40px; }
 .conversation-title strong { font-size: .93rem; }
 .account-footer { background: var(--sidebar-surface); padding: 10px; }

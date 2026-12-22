@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { Bookmark } from 'lucide-react'
 
 interface Props {
   name: string
   src?: string
   group?: boolean
+  saved?: boolean
 }
 
 const palette = ['blue', 'rose', 'green', 'gold', 'violet']
@@ -23,7 +25,7 @@ function localImage(src: string | undefined) {
   return undefined
 }
 
-export function Avatar({ name, src, group }: Props) {
+export function Avatar({ name, src, group, saved }: Props) {
   const [unavailable, setUnavailable] = useState<string>()
   const image = localImage(src)
   const words = name.trim().split(/\s+/)
@@ -31,6 +33,7 @@ export function Avatar({ name, src, group }: Props) {
     .map(word => Array.from(word)[0]).join('').toLocaleUpperCase('vi')
   const tone = Array.from(name.normalize('NFC').toLocaleLowerCase('vi')).reduce(
     (hash, character) => (Math.imul(hash, 31) + (character.codePointAt(0) ?? 0)) >>> 0, 0)
+  if (saved) return <span className="avatar avatar-saved" aria-hidden="true"><Bookmark size={20} /></span>
   return (
     <span className={group ? 'avatar avatar-group' : 'avatar'} data-tone={group ? 'green' : palette[tone % palette.length]} aria-hidden="true">
       {image && image !== unavailable

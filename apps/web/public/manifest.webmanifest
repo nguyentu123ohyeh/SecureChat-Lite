@@ -9,8 +9,9 @@
   "background_color": "#f1f6f9",
   "theme_color": "#15334a",
   "icons": [
-    {"src": "/icons/brand-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "/icons/brand-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "/icons/brand-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {"src": "/icons/app-v31-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/app-v31-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/app-v31-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "/icons/app-v31-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ]
 }

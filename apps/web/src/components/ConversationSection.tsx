@@ -8,10 +8,11 @@ interface Props {
   conversations: readonly Conversation[]
   preferences: Record<string, ConversationPreference>
   selectedId?: string
+  savedId?: string
   onSelect: (id: string, trigger: HTMLButtonElement) => void
 }
 
-export function ConversationSection({ conversations, preferences, selectedId, onSelect }: Props) {
+export function ConversationSection({ conversations, preferences, selectedId, savedId, onSelect }: Props) {
   if (!conversations.length) return <p className="sidebar-empty">Không có hội thoại phù hợp.</p>
 
   return <ul className="directory-rows">
@@ -21,7 +22,8 @@ export function ConversationSection({ conversations, preferences, selectedId, on
       return <li key={conversation.id}>
         <button className="conversation" type="button" aria-current={conversation.id === selectedId ? 'true' : undefined}
           onClick={event => onSelect(conversation.id, event.currentTarget)}>
-          <Avatar name={conversation.name} src={conversation.avatarUrl} group={conversation.kind === 'group'} />
+          <Avatar name={conversation.name} src={conversation.avatarUrl} group={conversation.kind === 'group'}
+            saved={conversation.id === savedId} />
           <span className="conversation-content">
             <span className="conversation-title"><strong>{conversation.name}</strong></span>
             <span className="conversation-preview"><span>{conversation.lastMessage?.text || 'Bắt đầu cuộc trò chuyện'}</span></span>

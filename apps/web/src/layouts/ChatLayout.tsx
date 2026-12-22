@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import {
-  Archive, ArrowLeft, Bell, Bookmark, Building2, ChevronDown, FileText, FolderPlus, FolderSearch, LogOut, Menu, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus, Search, Settings, ShieldCheck, UsersRound, X,
+  Archive, ArrowLeft, Bell, Bookmark, Building2, ChevronDown, FileText, Folder, FolderPlus, FolderSearch, LogOut, Menu, MessageSquare, MoreHorizontal, PanelLeft, Pin, Plus, Search, Settings, ShieldCheck, UserRound, UsersRound, X,
 } from 'lucide-react'
 import { Avatar } from '../components/Avatar'
 import { AppOptions, clearDeviceNotifications, syncBadge, useWaitingUpdate } from '../components/AppOptions'
@@ -426,6 +426,8 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         <div className="directory-filter" aria-label="Lọc hội thoại">
           {(['all', 'direct', 'group'] as const).map(filter =>
             <button key={filter} type="button" aria-pressed={!activeOrganization && builtinFilter === filter} onClick={() => chooseDirectory(filter)}>
+              {filter === 'direct' && <UserRound size={16} aria-hidden="true" />}
+              {filter === 'group' && <UsersRound size={16} aria-hidden="true" />}
               {directoryFilters[filter]}
             </button>)}
           {organization.catalog.departments.map(item => <button key={item.id} type="button" aria-pressed={activeDepartment?.id === item.id}
@@ -433,7 +435,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             {!!folderBadges.get(item.id) && <span className="unread-count">{folderBadges.get(item.id)}</span>}
           </button>)}
           {organization.catalog.folders.map(item => <button key={item.id} type="button" aria-pressed={activeFolder?.id === item.id}
-            onClick={() => chooseDirectory(`folder:${item.id}`)}>{item.name}
+            onClick={() => chooseDirectory(`folder:${item.id}`)}><Folder size={16} aria-hidden="true" />{item.name}
             {!!folderBadges.get(item.id) && <span className="unread-count">{folderBadges.get(item.id)}</span>}
           </button>)}
           <button type="button" title="Hội thoại lưu trữ" aria-label="Hội thoại lưu trữ"
@@ -457,7 +459,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             <>
               {!!pinned.length && <h2 className="visually-hidden">Đã ghim</h2>}
               <ConversationSection conversations={[...pinned, ...regular]} preferences={preferences}
-                selectedId={selected?.id} onSelect={selectConversation} />
+                selectedId={selected?.id} savedId={saved} onSelect={selectConversation} />
               {!conversations.length && (
                 <p className="sidebar-notice">Tìm nhân viên để bắt đầu chat cá nhân.</p>
               )}
@@ -495,14 +497,20 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
           </div>
         </footer>
         <nav className="mobile-nav" aria-label="Điều hướng trên điện thoại">
-          <button type="button" onClick={() => { setQuery(''); chooseDirectory('all') }}>
-            <MessageSquare size={17} />Hội thoại
-            {conversations.some(item => item.unreadCount) && <span className="unread-count">
-              {conversations.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)}
-            </span>}
+          <button type="button" aria-current={!appOptions && (!saved || selected?.id !== saved) ? 'page' : undefined}
+            onClick={() => { setQuery(''); chooseDirectory('all') }}>
+            <span className="mobile-nav-icon">
+              <MessageSquare size={22} aria-hidden="true" />
+              {conversations.some(item => item.unreadCount) && <span className="unread-count">
+                {conversations.reduce((sum, item) => sum + (item.unreadCount ?? 0), 0)}
+              </span>}
+            </span>
+            Hội thoại
           </button>
-          <button type="button" aria-label="Tin nhắn đã lưu" onClick={() => { void showSaved() }}><Bookmark size={17} />Đã lưu</button>
-          <button type="button" aria-label="Ứng dụng và thông báo" onClick={() => setAppOptions(true)}><Settings size={17} />Cài đặt</button>
+          <button type="button" aria-label="Tin nhắn đã lưu" aria-current={saved && selected?.id === saved ? 'page' : undefined}
+            onClick={() => { void showSaved() }}><Bookmark size={22} aria-hidden="true" />Đã lưu</button>
+          <button type="button" aria-label="Ứng dụng và thông báo" aria-current={appOptions ? 'page' : undefined}
+            onClick={() => setAppOptions(true)}><Settings size={22} aria-hidden="true" />Cài đặt</button>
         </nav>
       </aside>
       <div className="sidebar-resizer" role="separator" tabIndex={0} aria-label="Độ rộng danh sách hội thoại"
@@ -524,7 +532,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             </button>
           )}
           {selected
-            ? <Avatar name={selected.name} src={selected.avatarUrl} group={selected.kind === 'group'} />
+            ? <Avatar name={selected.name} src={selected.avatarUrl} group={selected.kind === 'group'} saved={selected.id === saved} />
             : <span className="chat-header-icon"><MessageSquare size={18} aria-hidden="true" /></span>}
           <div className="chat-heading">
             <h2 ref={heading} id="chat-title" tabIndex={-1}>{selected

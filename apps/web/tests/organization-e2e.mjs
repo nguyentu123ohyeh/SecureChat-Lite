@@ -11,6 +11,10 @@ const member = await (await context()).newPage()
 const peer = await (await context()).newPage()
 const device = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage()
 const exact = (page, name) => page.getByRole('button', { name, exact: true })
+const visibleOutline = element => {
+  const style = getComputedStyle(element)
+  return style.outlineStyle !== 'none' && style.outlineColor !== 'rgba(0, 0, 0, 0)'
+}
 let stage = 'sign in'
 
 async function login(page, account) {
@@ -52,7 +56,8 @@ try {
   await folders.locator('input[type=checkbox]:checked').waitFor()
   await exact(folders, 'Đóng').click()
   const mobileFolder = device.locator('.directory-filter').getByRole('button', { name: /^Ưu tiên/ })
-  await mobileFolder.click()
+  await mobileFolder.tap()
+  assert.equal(await mobileFolder.evaluate(visibleOutline), false)
   await device.getByRole('navigation', { name: 'Hội thoại', exact: true }).getByRole('button')
     .filter({ hasText: fixture.accounts[1].label }).waitFor()
   stage = 'unread badge from a live message and active folder on reload'
@@ -66,7 +71,21 @@ try {
   stage = 'six viewports, both themes and long press'
   const mobileRow = device.getByRole('navigation', { name: 'Hội thoại', exact: true }).getByRole('button')
     .filter({ hasText: fixture.accounts[1].label })
-  await mobileRow.click()
+  const mobileNav = device.getByRole('navigation', { name: 'Điều hướng trên điện thoại' })
+  const boxes = await Promise.all([mobileNav.boundingBox(), device.locator('.conversation-list').boundingBox()])
+  assert.ok(boxes[0] && boxes[1] && boxes[1].y + boxes[1].height <= boxes[0].y + 1)
+  assert.ok((await mobileNav.getByRole('button').first().boundingBox()).height >= 44)
+  await mobileRow.tap()
+  await exact(device, 'Quay lại hội thoại').waitFor()
+  assert.equal(await device.locator('#chat-title').evaluate(visibleOutline), false)
+  await exact(device, 'Quay lại hội thoại').tap()
+  await mobileRow.waitFor()
+  assert.equal(await mobileRow.evaluate(visibleOutline), false)
+  await device.locator('.sidebar-search input').tap()
+  assert.equal(await device.locator('.sidebar-search').evaluate(visibleOutline), false)
+  await device.keyboard.press('Tab')
+  assert.equal(await device.locator(':focus').evaluate(visibleOutline), true)
+  await mobileRow.tap()
   const message = device.getByRole('region', { name: 'Dòng tin nhắn' }).locator('.message').filter({ hasText: 'Tin tổng hợp cho badge thư mục' })
   await message.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, clientX: 80, clientY: 120 })
   await device.getByRole('dialog', { name: 'Thao tác tin nhắn' }).waitFor()

@@ -38,13 +38,25 @@
 .jump-latest .unread-count { background: var(--accent); color: var(--on-accent); }
 
 @media (max-width: 680px) {
+  :is(button, summary, .account-popover a) .lucide { stroke-width: 1.8; }
+  :is(.directory-header, .chat-header, .composer, .group-dialog) :is(.icon-button, .send-button) > .lucide {
+    width: 22px; height: 22px;
+  }
+  .conversation:active, .message-content:active { background-color: var(--hover); }
+  .conversation-list .conversation[aria-current="true"]:active { background-color: var(--active); }
+  .avatar-saved, .chat-info-profile .avatar { border-radius: 50%; }
+  .chat-panel { --message-outgoing: #e5f0df; }
+  :root[data-theme='dark'] .chat-panel { --message-outgoing: #263d50; }
   .chat-panel .chat-header {
     height: calc(52px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) 7px 0;
     border: 0; border-radius: 0; background: var(--surface); backdrop-filter: none;
   }
   .chat-header > .avatar { width: 34px; height: 34px; border-radius: 50%; }
   .chat-heading { margin-inline-start: 0; }
-  .chat-header .icon-button { width: 34px; }
+  .chat-header .icon-button, .chat-panel .composer > .icon-button,
+  .chat-panel .composer .send-button, .composer .emoji-picker .icon-button {
+    width: 44px; height: 44px; min-width: 44px;
+  }
   .chat-title-button { font-weight: 690; }
   .chat-subtitle { line-height: 15px; }
   .chat-panel .chat-header .chat-info[open] .chat-info-card { inset: 0; width: 100%; }
@@ -57,7 +69,12 @@
   .message .message-content p { overflow-wrap: anywhere; }
   .message-attachments { max-width: 100%; }
   .message .message-more { position: absolute; inset: 0 -4px auto auto; z-index: 1; opacity: 0; pointer-events: none; }
-  .message .message-more:focus-visible { opacity: 1; pointer-events: auto; background: var(--surface); }
+  :root:not([data-input="pointer"]) .message .message-more:focus-visible {
+    opacity: 1; pointer-events: auto; background: var(--surface);
+  }
+  :root[data-input="pointer"] .message .message-more { opacity: 0; pointer-events: none; }
+  .message-context-menu .message-actions button { min-height: 44px; }
+  .message-context-menu .message-actions button > .lucide { width: 20px; height: 20px; }
   .message-context-menu.group-dialog { background: var(--surface); backdrop-filter: none; }
   .message-context-menu::backdrop { backdrop-filter: none; }
   .thread-toolbar:has(.pinned-strip) { min-height: 34px; margin: 0; padding: 2px 8px; border: 0; border-radius: 0; background: var(--surface); }

@@ -13,6 +13,18 @@ import './styles/app.css'
 import './styles/redesign.css'
 import './styles/mobile-chat.css'
 
+const root = document.documentElement
+document.addEventListener('pointerdown', () => { root.dataset.input = 'pointer' }, true)
+document.addEventListener('keydown', event => {
+  if (['Tab', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'ContextMenu', 'F10', 'Escape'].includes(event.key)) {
+    delete root.dataset.input
+  }
+}, true)
+// Assistive technology can activate a control without a preceding pointer event.
+document.addEventListener('click', event => {
+  if (event.isTrusted && event.detail === 0) delete root.dataset.input
+}, true)
+
 type SessionState = { status: 'loading' | 'unavailable' } | { status: 'ready'; account: Account | null }
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then(module => ({ default: module.DepartmentsPage })))
 

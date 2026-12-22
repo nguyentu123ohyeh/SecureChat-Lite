@@ -121,8 +121,10 @@
 .conversation-preview { font-size: 12px; }
 .conversation-status { display: grid; justify-items: end; align-content: space-between; min-height: 32px; min-width: 0; color: var(--text-secondary); font-size: 10px; }
 .conversation-indicators { display: flex; justify-content: end; align-items: center; gap: 3px; }
-.conversation-list .conversation[aria-current="true"], .conversation[aria-current="true"] :is(.conversation-status, .conversation-preview) { color: var(--selection-ink); }
-.conversation[aria-current="true"]:focus-visible { outline-color: var(--selection-ink); }
+.conversation-list .conversation[aria-current="true"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--sidebar-surface));
+  color: var(--text-primary);
+}
 .account-footer { min-height: 38px; padding: 2px 6px 2px 9px; }
 .directory-footer-brand, .account-drawer-header, .account-drawer-identity { display: flex; align-items: center; gap: 1px; }
 .directory-footer-brand .brand, .account-drawer-header .brand { flex: 1; gap: 3px; font-size: 12px; }
@@ -366,21 +368,34 @@
     --avatar-violet-ink: #f0e0ff;
   }
   :root .workspace, :root[data-theme="dark"] .workspace { grid-template-columns: minmax(0, 1fr); --app-header-height: 57px; }
-  .workspace .sidebar { grid-template-rows: auto auto minmax(0, 1fr); }
+  .workspace .sidebar { grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .directory-header { min-height: calc(57px + env(safe-area-inset-top)); padding: max(4px, env(safe-area-inset-top)) 7px 0; }
-  .directory-header .sidebar-search { height: 36px; }
+  .directory-header .sidebar-search { height: 38px; border-color: transparent; }
   .directory-header .sidebar-search input { font-size: 16px; }
-  .directory-header .icon-button { width: 39px; height: 40px; }
-  .directory-rows .conversation { grid-template-columns: 45px minmax(0, 1fr) 53px; min-height: 64px; padding-inline: 11px; }
-  .conversation-list { padding-bottom: 80px; }
-  .conversation-list .avatar { width: 45px; height: 45px; border-radius: 18px; }
-  .directory-rows .conversation-content { align-self: stretch; display: flex; justify-content: center; flex-direction: column; border-bottom: 1px solid var(--border); }
+  .directory-header .icon-button { width: 44px; height: 44px; }
+  .directory-rows .conversation { grid-template-columns: 44px minmax(0, 1fr) 53px; min-height: 62px; padding-inline: 11px; }
+  .conversation-list .avatar { width: 44px; height: 44px; border-radius: 50%; }
+  .directory-rows .conversation-content { align-self: stretch; display: flex; justify-content: center; flex-direction: column; }
+  .directory-rows .conversation-status { align-content: center; gap: 3px; }
+  .directory-filter { overflow-x: auto; }
+  .directory-filter button { flex: none; min-height: 34px; white-space: nowrap; }
   .conversation-title strong { font-size: 14px; }
   .workspace .account-footer, .account-popover .drawer-collapse { display: none; }
   .account-popover .drawer-search, .drawer-theme { display: flex; }
-  .mobile-nav { display: grid; grid-template-columns: 1.1fr 1fr 1fr; position: absolute; z-index: 2; bottom: max(9px, env(safe-area-inset-bottom)); left: 12px; right: 12px; padding: 3px; border: 1px solid var(--border); border-radius: 15px; background: var(--glass); backdrop-filter: blur(12px); box-shadow: var(--panel-shadow); }
-  .mobile-nav button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 47px; padding: 0; border: 0; border-radius: 10px; background: transparent; font-size: 11px; }
-  .mobile-nav button:hover { background: var(--hover); }
+  .mobile-nav {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 2px env(safe-area-inset-right) max(3px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+    border-top: 1px solid var(--border); background: var(--surface);
+  }
+  .mobile-nav button {
+    display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 49px;
+    padding: 3px; border: 0; background: transparent; color: var(--text-secondary); font-size: 11px;
+    line-height: 1.2; outline-offset: -3px;
+  }
+  .mobile-nav button[aria-current="page"] { color: var(--accent); font-weight: 700; }
+  .mobile-nav button:active { background: var(--hover); }
+  .mobile-nav-icon { position: relative; display: grid; }
+  .mobile-nav .unread-count { position: absolute; inset: -3px auto auto 16px; white-space: nowrap; }
   :root[data-theme="dark"] .chat-panel::before { background: linear-gradient(153deg, var(--wall-ink), var(--glass-menu)); opacity: .62; }
   .chat-header { height: 52px; margin: max(4px, env(safe-area-inset-top)) 6px 4px; padding: 0 4px; border: 1px solid var(--border); border-radius: 16px; background: var(--glass); backdrop-filter: blur(12px); }
   .chat-header > .avatar { width: 32px; height: 32px; }

@@ -268,9 +268,17 @@ async function runRegression(a, b, desktop, mobile) {
     })
     assert.equal(result.scope, '/')
     assert.equal(result.manifest.display, 'standalone')
-    assert.ok(result.manifest.icons.some(icon => icon.purpose === 'maskable'))
+    assert.equal(result.manifest.id, '/')
+    for (const purpose of ['any', 'maskable']) {
+      for (const size of [192, 512]) {
+        const icon = result.manifest.icons.find(item => item.purpose === purpose && item.sizes === `${size}x${size}`)
+        assert.ok(icon && result.keys.includes(icon.src))
+      }
+    }
     assert.ok(result.keys.includes('/offline.html'))
     const allowedShell = fixture.day18 ? ['/offline.html', '/offline-reconnect.js'] : ['/offline.html']
+    allowedShell.push(...result.manifest.icons.map(icon => icon.src), '/icons/app-v31-apple-180.png',
+      ...[16, 32, 48].map(size => `/icons/app-v31-favicon-${size}.png`))
     if (fixture.day18) assert.ok(result.keys.includes('/offline-reconnect.js'))
     assert.ok(result.keys.every(key => allowedShell.includes(key) || /^\/assets\/[^/]+\.(js|css)$/.test(key)))
     const isolated = await desktop.newPage()
@@ -346,6 +354,7 @@ async function runRegression(a, b, desktop, mobile) {
     await highlighted.getByLabel('Tin nhắn đã ghim').waitFor({ timeout })
     const highlightedId = await highlighted.getAttribute('id')
     await b.waitForFunction(id => document.getElementById(id)?.querySelector('.message-content')?.getAnimations().length > 0, highlightedId, { timeout })
+    await highlighted.locator('.message-located').waitFor({ state: 'detached', timeout: 2500 })
     await mobile.setOffline(true)
     await menu(a, 'Tin ghim ba', 'Bỏ ghim tin nhắn', true)
     await button(a, '2 tin đã ghim').waitFor({ timeout })

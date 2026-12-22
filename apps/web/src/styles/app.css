@@ -60,8 +60,9 @@ body { margin: 0; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
-button, input, summary { -webkit-tap-highlight-color: transparent; }
+button, input, summary, a, label, textarea, [tabindex] { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-input="pointer"] :focus-visible { outline-color: transparent; }
 h1, h2, h3, p { margin: 0; }
 svg { flex: none; }
 .muted { color: var(--text-secondary); }
@@ -143,7 +144,11 @@ svg { flex: none; }
   background: var(--input-surface);
   color: var(--text-secondary);
 }
-.field:focus-within, .search-field:focus-within { border-color: var(--accent); outline: 1px solid var(--accent); }
+:is(.field, .search-field):focus-within { background: var(--hover); }
+:root:not([data-input="pointer"]) :is(.field, .search-field):has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .field input, .search-field input {
   width: 100%;
   min-width: 0;
