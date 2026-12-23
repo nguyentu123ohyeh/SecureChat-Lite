@@ -24,7 +24,7 @@ from app.models.chat import Conversation, ConversationMember, GroupInfo, Message
 from app.services.file_types import FILE_TYPES
 from app.services.storage import new_storage_key
 from app.services.upload_form import parse_upload
-from test_chat import ADMIN, CONVERSATIONS, historical_sign_in, member, messages_path, send, sign_in, start_direct
+from test_chat import ADMIN, CONVERSATIONS, historical_sign_in, member, messages_path, seed_historical_user, send, sign_in, start_direct
 from test_groups import add, create, remove, thread
 
 ATTACHMENTS = "/api/attachments"
@@ -462,10 +462,11 @@ def test_upgrade_from_day4_preserves_accounts_roles_direct_and_group_history(mig
     credentials = {"username": "existing-admin", "password": secrets.token_urlsafe(24)}
     with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as server:
         with server.app.state.session_factory() as db:
-            assert bootstrap_admin(db, credentials["username"], "Admin hiện có", credentials["password"])
+            seed_historical_user(db, credentials["username"], "Admin hiện có", credentials["password"])
         sender = historical_sign_in(server, credentials)
         member_credentials = {"username": "existing-member", "password": secrets.token_urlsafe(24)}
-        assert sender.post(ADMIN, json={**member_credentials, "display_name": "Member hiện có"}).status_code == 201
+        with server.app.state.session_factory() as db:
+            seed_historical_user(db, member_credentials["username"], "Member hiện có", member_credentials["password"], 'member')
         recipient = historical_sign_in(server, member_credentials)
         direct_id, group_id = str(uuid4()), str(uuid4())
         group_path = f'/api/groups/{group_id}'

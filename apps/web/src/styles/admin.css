@@ -59,7 +59,7 @@
 .account-dialog footer { justify-content: flex-end; margin-top: 14px; }
 .account-dialog fieldset { display: grid; min-width: 0; gap: 6px; margin: 0; padding: 0; border: 0; }
 .account-dialog label { margin-top: 9px; font-size: .85rem; font-weight: 650; }
-.account-dialog :is(input, select) {
+.account-dialog :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select) {
   width: 100%;
   min-height: 42px;
   padding: 8px 10px;
@@ -68,6 +68,10 @@
   background: var(--input-surface);
   color: var(--text-primary);
 }
+.account-dialog :is(input[type="checkbox"], input[type="radio"]) {
+  flex: none; width: 18px; height: 18px; min-height: 0; accent-color: var(--accent);
+}
+.account-dialog input[type="file"] { max-width: 100%; }
 .dialog-account, .dialog-description { margin-top: 9px; line-height: 1.5; overflow-wrap: anywhere; }
 .dialog-account { font-weight: 650; }
 .dialog-account span, .dialog-hint { font-size: .81rem; font-weight: 400; }

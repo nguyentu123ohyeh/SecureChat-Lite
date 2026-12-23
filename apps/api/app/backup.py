@@ -16,6 +16,8 @@ from app.core.encryption import AVATAR_CONTEXT, CHUNK_SIZE, EncryptedWriter, dec
 from app.core.keyring import load_keyring
 from app.db.base import utc_now
 from app.services.storage import KEY_PATTERN, LocalStorageProvider
+from app.services.avatars import DEPARTMENT_AVATAR, PERSON_AVATAR
+from app.services.mfa import TOTP_CONTEXT
 
 DATABASE = "securechat.sqlite3"
 MANIFEST = "manifest.json"
@@ -48,6 +50,13 @@ def verify_message_encryption(connection: sqlite3.Connection, keys) -> None:
     if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_subscriptions'").fetchone():
         for identifier, session, value in connection.execute('SELECT id, session_id, ciphertext FROM push_subscriptions'):
             open_message(keys, UUID(identifier), UUID(session), value)
+    for table, context in (('users', PERSON_AVATAR), ('departments', DEPARTMENT_AVATAR)):
+        if any(row[1] == 'avatar_ciphertext' for row in connection.execute(f'PRAGMA table_info({table})')):
+            for identifier, value in connection.execute(f'SELECT id, avatar_ciphertext FROM {table} WHERE avatar_ciphertext IS NOT NULL'):
+                open_message(keys, UUID(identifier), context, value)
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='login_policies'").fetchone():
+        for identifier, value in connection.execute('SELECT user_id, secret_ciphertext FROM login_policies'):
+            open_message(keys, UUID(identifier), TOTP_CONTEXT, value)
 
 
 def verify_protected_data(database: Path, directory: Path, keys) -> tuple[int, int]:
@@ -178,6 +187,9 @@ def restore_backup(source: Path, destination: Path, settings: Settings | None = 
             revoked = restored.execute(
                 'UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL', (utc_now().isoformat(sep=' '),),
             ).rowcount
+            if restored.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='login_challenges'").fetchone():
+                restored.execute('DELETE FROM login_challenges')
+                restored.execute('DELETE FROM recovery_codes')
             verify_database(restored)
         destination.mkdir(mode=0o700)
         move(database, destination / DATABASE)

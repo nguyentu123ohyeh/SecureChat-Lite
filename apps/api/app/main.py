@@ -23,6 +23,7 @@ from app.api.encrypted_events import router as encrypted_events_router
 from app.api.groups import router as groups_router
 from app.api.messaging import router as messaging_router
 from app.api.organization import admin_router as departments_router, router as organization_router
+from app.api.profiles import router as profiles_router
 from app.api.push import router as push_router
 from app.core.config import Settings
 from app.core.encryption import message_key_id
@@ -30,6 +31,8 @@ from app.core.keyring import ProtectionError, load_keyring
 from app.db.base import Base
 from app.db.session import build_engine
 from app.models.chat import GroupInfo, Message
+from app.models.account import LoginPolicy, User
+from app.models.organization import Department
 from app.models.attachment import Attachment
 from app.models.push import PushSubscription
 from app.services.auth import AuthTelemetry
@@ -40,7 +43,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0014_personal_folder_icons'
+SCHEMA_REVISION = '0015_accounts_and_avatars'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -69,6 +72,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         columns.append(GroupInfo.avatar_ciphertext)
                     if schema.has_table('push_subscriptions'):
                         columns.append(PushSubscription.ciphertext)
+                    for model in (User, Department):
+                        table = model.__tablename__
+                        if schema.has_table(table) and 'avatar_ciphertext' in {c['name'] for c in schema.get_columns(table)}:
+                            columns.append(model.avatar_ciphertext)
+                    if schema.has_table('login_policies'):
+                        columns.append(LoginPolicy.secret_ciphertext)
                     for prefix in (
                         value for column in columns for value in connection.scalars(
                             select(func.substr(column, 1, 39)).where(column.is_not(None)).distinct(),
@@ -184,6 +193,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({'revision': revision, 'schema': SCHEMA_REVISION}, headers={'Cache-Control': 'no-store'})
 
     app.include_router(auth_router, prefix="/api")
+    app.include_router(profiles_router, prefix="/api")
     app.include_router(devices_router, prefix="/api")
     app.include_router(encrypted_events_router, prefix="/api")
     app.include_router(admin_router, prefix="/api")

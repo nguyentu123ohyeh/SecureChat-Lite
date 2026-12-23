@@ -39,7 +39,7 @@ export function ChatComposer({
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState(false)
   const composing = useRef(false)
-  const mentionSelection = useRef<{ text: string; caret: number }>(null)
+  const pendingSelection = useRef<{ text: string; caret: number }>(null)
   const touch = useRef<{ id: number; x: number; y: number }>(null)
   const mention = !dismissed && mentionOptions && draft.slice(0, caret).match(/(?:^|\s)@([^\s@]{0,64})$/u)
   function fold(text: string) { return text.toLowerCase().replaceAll('đ', 'd').normalize('NFKD').replace(/\p{M}/gu, '') }
@@ -53,7 +53,7 @@ export function ChatComposer({
     const end = caret + (draft.slice(caret).match(/^[a-z0-9_.-]*/i)?.[0].length ?? 0)
     const text = draft.slice(0, start) + `@${username} ` + draft.slice(end)
     if (text.length > 4000) return
-    mentionSelection.current = { text, caret: start + username.length + 2 }
+    pendingSelection.current = { text, caret: start + username.length + 2 }
     onChange?.(text)
     setDismissed(true)
     input.current?.focus({ preventScroll: true })
@@ -63,9 +63,9 @@ export function ChatComposer({
     if (!field) return
     field.style.height = '0px'
     field.style.height = `${Math.min(112, Math.max(38, field.scrollHeight))}px`
-    const selection = mentionSelection.current
-    mentionSelection.current = null
-    if (selection?.text === draft && document.activeElement === field) {
+    const selection = pendingSelection.current
+    pendingSelection.current = null
+    if (selection?.text === draft) {
       field.setSelectionRange(selection.caret, selection.caret)
     }
   }, [draft])
@@ -133,11 +133,13 @@ export function ChatComposer({
         </div>}
         <div className="composer-input">
         <EmojiPicker disabled={!onSend || sending} onPick={emoji => {
+          if (composing.current) return
           const start = input.current?.selectionStart ?? draft.length
           const end = input.current?.selectionEnd ?? start
           const next = draft.slice(0, start) + emoji + draft.slice(end)
-          if (next.length <= 4000) onChange?.(next)
-          requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(start + emoji.length, start + emoji.length) })
+          if (next.length > 4000) return
+          pendingSelection.current = { text: next, caret: start + emoji.length }
+          onChange?.(next)
         }} />
         <textarea ref={input} rows={1} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending}
           aria-autocomplete={mentionOptions ? 'list' : undefined} aria-controls={choices.length ? listId : undefined}

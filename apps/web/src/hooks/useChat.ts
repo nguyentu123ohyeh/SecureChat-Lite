@@ -23,6 +23,10 @@ export function useChat(query: string, onSessionExpired: () => void) {
   }, [])
   useEffect(() => () => { window.clearTimeout(refreshTimer.current); refreshTimer.current = undefined }, [])
   const socket = useChatSocket(refresh)
+  useEffect(() => socket.subscribe(event => {
+    if (event.type === 'profile.updated') setPeople(current => current.map(person =>
+      person.id === event.profile.id ? { ...person, ...event.profile } : person))
+  }), [socket.subscribe])
 
   const handleAuthError = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {

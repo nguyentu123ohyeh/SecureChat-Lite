@@ -19,22 +19,26 @@ self.addEventListener('activate', event => {
 self.addEventListener('message', event => {
   if (event.data === 'UPDATE') event.waitUntil(self.skipWaiting())
   if (event.data?.type === 'notification-sound' && typeof event.data.enabled === 'boolean') {
-    event.waitUntil(notificationSound(event.data.enabled))
+    event.waitUntil(devicePreference('notification-sound', event.data.enabled))
+  }
+  if (event.data?.type === 'private-previews' && typeof event.data.enabled === 'boolean') {
+    event.waitUntil(devicePreference('private-previews', event.data.enabled))
   }
 })
 
-function notificationSound(enabled) {
+function devicePreference(key, enabled) {
   return new Promise(resolve => {
+    const unavailable = key === 'private-previews'
     const opening = indexedDB.open('securechat-device-options', 1)
     opening.onupgradeneeded = () => opening.result.createObjectStore('preferences')
-    opening.onerror = () => resolve(false)
+    opening.onerror = () => resolve(unavailable)
     opening.onsuccess = () => {
       const db = opening.result
       const tx = db.transaction('preferences', enabled === undefined ? 'readonly' : 'readwrite')
       const store = tx.objectStore('preferences')
-      const reading = enabled === undefined ? store.get('notification-sound') : store.put(enabled, 'notification-sound')
+      const reading = enabled === undefined ? store.get(key) : store.put(enabled, key)
       tx.oncomplete = () => { const value = reading.result; db.close(); resolve(value === true) }
-      tx.onabort = tx.onerror = () => { db.close(); resolve(false) }
+      tx.onabort = tx.onerror = () => { db.close(); resolve(unavailable) }
     }
   })
 }
@@ -73,14 +77,15 @@ self.addEventListener('push', event => {
     if (response.status === 401) await self.navigator.clearAppBadge?.().catch(() => {})
     if (!response.ok) return
     const state = await response.json()
-    const [sound, windows] = await Promise.all([
-      notificationSound().catch(() => false), self.clients.matchAll({ type: 'window' }),
+    const [sound, windows, privatePreview] = await Promise.all([
+      devicePreference('notification-sound').catch(() => false), self.clients.matchAll({ type: 'window' }),
+      devicePreference('private-previews').catch(() => true),
     ])
     const count = state.count
     await Promise.all([
       count > 0 ? self.navigator.setAppBadge?.(count)?.catch(() => {}) : self.navigator.clearAppBadge?.()?.catch(() => {}),
-      self.registration.showNotification(state.sender || 'SecureChat Lite', {
-      body: state.content || bodies.get(kind) || 'Bạn có tin nhắn mới.',
+      self.registration.showNotification((!privatePreview && state.sender) || 'SecureChat Lite', {
+      body: (!privatePreview && state.content) || bodies.get(kind) || 'Bạn có tin nhắn mới.',
       icon: '/icons/app-v31-192.png',
       tag: kind === 'mention' ? 'securechat-mention' : 'securechat-message',
       silent: !sound || windows.some(client => client.visibilityState === 'visible'),

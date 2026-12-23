@@ -16,6 +16,8 @@ class LoginRequest(BaseModel):
 
     username: Annotated[str, Field(min_length=1, max_length=64)]
     password: Annotated[SecretStr, Field(min_length=1, max_length=1024)]
+    remember_session: bool = False
+    device_mode: Literal['web', 'pwa'] | None = None
 
 
 class ChangePassword(BaseModel):
@@ -32,3 +34,4 @@ class UserResponse(BaseModel):
     username: str
     display_name: str
     role: Literal["admin", "member"]
+    avatar_url: str | None = Field(default=None, exclude_if=lambda value: value is None)

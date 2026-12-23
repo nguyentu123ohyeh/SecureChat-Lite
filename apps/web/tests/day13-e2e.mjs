@@ -244,7 +244,8 @@ async function runRegression(a, b, desktop, mobile) {
   stage = 'open forward dialog'
   await menu(a, 'Bản nháp mất mạng', 'Chuyển tiếp', true)
   stage = 'forward to the selected group'
-  await a.getByRole('dialog').getByRole('button').filter({ hasText: fixture.group }).click()
+  await a.getByRole('dialog').getByRole('checkbox').filter({ hasText: fixture.group }).click()
+  await button(a.getByRole('dialog'), 'Chuyển tiếp (1)').click()
   await a.getByRole('status').filter({ hasText: 'Đã chuyển tiếp tin nhắn.' }).waitFor({ timeout })
   stage = 'hide on one account'
   await menu(b, 'Bản nháp mất mạng', 'Xóa ở phía tôi')

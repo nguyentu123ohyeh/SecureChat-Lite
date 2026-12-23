@@ -72,13 +72,16 @@ def test_migration_preserves_legacy_accounts_history_and_attachments(participant
     attachment, _ = sent_file(upload(alice, conversation, 'synthetic-legacy.pdf', original, 'application/pdf'))
     command.downgrade(config, '0011_notification_controls')
     content = f'{attachment}/download'
+    selected_columns = {}
 
     def legacy_rows():
         with connect(settings.sqlite_path) as db:
             assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
             assert db.execute('PRAGMA foreign_key_check').fetchone() is None
-            return [db.execute(f'SELECT * FROM {name} ORDER BY id').fetchall()
-                    for name in ('users', 'conversations', 'messages', 'attachments')]
+            for name in ('users', 'conversations', 'messages', 'attachments'):
+                selected_columns.setdefault(name, ', '.join(f'"{column[1]}"' for column in db.execute(f'PRAGMA table_info({name})')))
+            return [db.execute(f'SELECT {columns} FROM {name} ORDER BY id').fetchall()
+                    for name, columns in selected_columns.items()]
 
     previous = legacy_rows()
     command.upgrade(config, 'head')
@@ -87,4 +90,5 @@ def test_migration_preserves_legacy_accounts_history_and_attachments(participant
     assert bob.get(content).content == original
     command.downgrade(config, '0011_notification_controls')
     assert legacy_rows() == previous
+    command.upgrade(config, 'head')
     assert bob.get(content).content == original

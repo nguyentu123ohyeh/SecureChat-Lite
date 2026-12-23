@@ -67,6 +67,20 @@ def test_successful_logins_release_only_their_account_reservation(client, creden
     assert client.post(LOGIN, json=credentials).status_code == 429
 
 
+def test_persistent_login_is_opt_in_and_uses_existing_revocation(client, credentials):
+    temporary = client.post(LOGIN, json=credentials)
+    assert temporary.status_code == 200
+    assert 'Max-Age=' not in temporary.headers['set-cookie']
+    remembered = client.post(LOGIN, json={**credentials, 'remember_session': True})
+    assert remembered.status_code == 200
+    assert f'Max-Age={client.app.state.settings.session_hours * 3600}' in remembered.headers['set-cookie']
+    assert 'HttpOnly' in remembered.headers['set-cookie'] and 'SameSite=lax' in remembered.headers['set-cookie']
+    cookie = remembered.headers['set-cookie'].split(';', 1)[0]
+    assert client.post('/api/auth/logout').status_code == 204
+    assert client.post('/api/auth/activity', headers={'Cookie': cookie}).status_code == 401
+    assert client.get(ME, headers={'Cookie': cookie}).status_code == 401
+
+
 @pytest.mark.parametrize("headers", [
     {"Origin": "null"},
     {"Sec-Fetch-Site": "cross-site"},

@@ -14,6 +14,14 @@ class Department(Base):
     description: Mapped[str] = mapped_column(String(500))
     position: Mapped[int]
     archived: Mapped[bool]
+    avatar_ciphertext: Mapped[str | None] = mapped_column(deferred=True)
+    avatar_version: Mapped[UUID | None] = mapped_column(Uuid)
+
+    @property
+    def avatar_url(self) -> str | None:
+        if self.avatar_version:
+            return f'/api/organization/departments/{self.id}/avatar?v={self.avatar_version.hex}'
+        return None
 
 
 class DepartmentMember(Base):

@@ -19,6 +19,15 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, onupdate=utc_now)
+    bio: Mapped[str | None] = mapped_column(String(500))
+    avatar_ciphertext: Mapped[str | None] = mapped_column(deferred=True)
+    avatar_version: Mapped[UUID | None] = mapped_column(Uuid)
+
+    @property
+    def avatar_url(self) -> str | None:
+        if self.avatar_version:
+            return f'/api/profiles/{self.id}/avatar?v={self.avatar_version.hex}'
+        return None
 
 
 class Session(Base):
@@ -30,6 +39,45 @@ class Session(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    device_label: Mapped[str | None] = mapped_column(String(80))
+    device_platform: Mapped[str | None] = mapped_column(String(30))
+    device_browser: Mapped[str | None] = mapped_column(String(30))
+    device_mode: Mapped[str | None] = mapped_column(String(12))
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime)
+    trusted_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class LoginPolicy(Base):
+    __tablename__ = 'login_policies'
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    secret_ciphertext: Mapped[str]
+    issued_at: Mapped[datetime] = mapped_column(DateTime)
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    attempts: Mapped[int]
+    last_step: Mapped[int | None]
+
+
+class RecoveryCode(Base):
+    __tablename__ = 'recovery_codes'
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey('login_policies.user_id', ondelete='CASCADE'), index=True)
+
+
+class LoginChallenge(Base):
+    __tablename__ = 'login_challenges'
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey('login_policies.user_id', ondelete='CASCADE'), unique=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    credential_at: Mapped[datetime] = mapped_column(DateTime)
+    remember: Mapped[bool]
+    mode: Mapped[str | None] = mapped_column(String(12))
+    attempts: Mapped[int]
+    decision: Mapped[str] = mapped_column(String(12))
 
 
 class AdminBootstrapLock(Base):

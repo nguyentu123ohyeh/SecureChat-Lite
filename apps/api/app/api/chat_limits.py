@@ -11,7 +11,7 @@ class ChatBodyLimit:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if not (
             scope["type"] == "http" and scope["method"] in ("POST", "PATCH", "PUT")
-            and scope["path"].startswith(("/api/auth/", "/api/admin/", "/api/conversations/", "/api/groups", "/api/push/", "/api/folders"))
+            and scope["path"].startswith(("/api/auth/", "/api/admin/", "/api/conversations/", "/api/groups", "/api/push/", "/api/folders", "/api/profiles", "/api/organization/departments"))
             and not (
                 scope["method"] == "POST" and scope["path"].startswith("/api/conversations/")
                 and scope["path"].rstrip("/").endswith("/attachments")
@@ -20,7 +20,7 @@ class ChatBodyLimit:
             await self.app(scope, receive, send)
             return
 
-        limit = 2 * 1024 * 1024 if scope["path"].startswith("/api/groups/") and scope["path"].endswith("/avatar") else MAX_CHAT_BODY
+        limit = 2 * 1024 * 1024 if scope["path"].endswith("/avatar") else MAX_CHAT_BODY
         buffered = bytearray()
         while True:
             chunk = await receive()

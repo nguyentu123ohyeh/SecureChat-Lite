@@ -15,7 +15,7 @@ from app.main import create_app
 from app.models.account import Session, User
 from app.models.audit import AdminAuditEvent
 from app.services import auth
-from test_chat import historical_sign_in
+from test_chat import historical_sign_in, seed_historical_user
 
 USERS = "/api/admin/users"
 PROFILE = "/api/auth/me"
@@ -288,11 +288,10 @@ def test_migration_preserves_day1_users_and_sessions(migration):
     with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as client:
         credentials = {"username": "day1", "password": secrets.token_urlsafe(24)}
         with client.app.state.session_factory() as db:
-            assert bootstrap_admin(db, "day1", "Admin Day 1", credentials["password"])
+            seed_historical_user(db, "day1", "Admin Day 1", credentials["password"])
         actor = historical_sign_in(client, credentials)
-        before = actor.get(PROFILE)
-        assert before.status_code == 200
+        before = {"id": actor.id, "username": "day1", "display_name": "Admin Day 1", "role": "admin"}
         command.upgrade(config, "head")
         command.check(config)
-        assert actor.get(PROFILE).json() == before.json()
-        assert actor.get(USERS).json()["items"][0]["id"] == before.json()["id"]
+        assert actor.get(PROFILE).json() == before
+        assert actor.get(USERS).json()["items"][0]["id"] == before["id"]

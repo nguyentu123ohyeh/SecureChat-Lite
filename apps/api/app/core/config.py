@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     login_account_attempts: Annotated[int, Field(ge=1)] = 5
     login_source_attempts: Annotated[int, Field(ge=1)] = 60
     login_window_seconds: Annotated[int, Field(ge=1)] = 300
+    device_challenge_seconds: Annotated[int, Field(ge=60, le=300)] = 180
     web_origins: tuple[str, ...] = (
         "http://127.0.0.1:5173",
         "http://localhost:5173",

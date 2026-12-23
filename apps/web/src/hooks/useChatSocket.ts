@@ -55,8 +55,9 @@ export function useChatSocket(onRefresh: () => void) {
         }
         if (!update || typeof update.type !== 'string') return
         if ((update as { type: string }).type === 'pong') { pingAt = 0; return }
-        if (update.type !== 'conversations.invalidated' && typeof update.conversation_id !== 'string') return
-        if (update.type === 'conversation.updated' || update.type === 'conversations.invalidated' || update.type === 'message.changed'
+        if (update.type !== 'conversations.invalidated' && update.type !== 'login.notice'
+          && (!('conversation_id' in update) || typeof update.conversation_id !== 'string')) return
+        if (update.type === 'conversation.updated' || update.type === 'profile.updated' || update.type === 'conversations.invalidated' || update.type === 'message.changed'
           || update.type.startsWith('group.')) onRefresh()
         for (const listener of listeners.current) listener(update)
       }

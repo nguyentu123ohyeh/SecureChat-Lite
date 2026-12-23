@@ -13,10 +13,10 @@ target=$base/releases/organization-$revision
 fallback=$base/releases/organization-rollback-$revision
 root=/var/lib/securechat-lite
 config=/etc/securechat-lite/securechat.env
-expected_schema=0014_personal_folder_icons
-old_schema=0013_chat_organization
-old_frontend=a6a363f03473de24e5ef3b6e8f9dd188bb478d67
-old_backend=76da20e56faa8c52d9c2aaa85eafd4a276d1d404
+expected_schema=0015_accounts_and_avatars
+old_schema=0014_personal_folder_icons
+old_frontend=37dacbbbf937927f7ebff5e977551543e00bd5dd
+old_backend=37dacbbbf937927f7ebff5e977551543e00bd5dd
 old=$(readlink -f "$current")
 case "$old" in "$base"/releases/*) ;; *) exit 2 ;; esac
 if test "$phase" != rollback; then test "$old" != "$target"; fi
@@ -60,7 +60,12 @@ for table in tables:
     columns = db.execute(f'PRAGMA table_info({table})').fetchall()
     if not columns:
         raise SystemExit(f'Missing table: {table}')
-    names = ('id', 'user_id', 'name', 'position') if table == 'personal_folders' else tuple(column[1] for column in columns)
+    added = {
+        'users': {'bio', 'avatar_ciphertext', 'avatar_version'},
+        'sessions': {'device_label', 'device_platform', 'device_browser', 'device_mode', 'last_activity_at', 'trusted_at'},
+        'departments': {'avatar_ciphertext', 'avatar_version'},
+    }
+    names = tuple(column[1] for column in columns if column[1] not in added.get(table, set()))
     projection = ', '.join(f'"{name}"' for name in names)
     ordered = ', '.join(map(str, range(1, len(names) + 1)))
     hashed = hashlib.sha256()
@@ -128,13 +133,31 @@ switch() {
   mv -Tf "$current.organization-$revision" "$current"
 }
 
+resolve_data_paths() {
+  env_paths=$(cd "$old/apps/api" && runuser -u securechat-lite -- env PYTHONDONTWRITEBYTECODE=1 "$old/.venv/bin/python" -c \
+    'from app.core.config import Settings; s=Settings(); assert s.database_endpoint.get_backend_name() == "sqlite"; print(s.database_endpoint.database); print(s.upload_directory)')
+  db=$(printf '%s\n' "$env_paths" | sed -n '1p')
+  uploads=$(printf '%s\n' "$env_paths" | sed -n '2p')
+  case "$db:$uploads" in "$root"/*:"$root"/*) ;; *) exit 2 ;; esac
+}
+
+rollback_permitted() {
+  test "$(sqlite3 -readonly "$db" 'SELECT count(*) FROM login_policies WHERE enabled_at IS NOT NULL;')" = 0
+}
+
 if test "$phase" != rollback; then check_release "$old" "$old_backend" "$old_frontend"; fi
 case "$phase" in
 rollback)
   test "$old" = "$target"
   check_release "$fallback" "$old_backend" "$old_frontend"
+  resolve_data_paths
   nginx -t
   systemctl stop securechat-lite.service
+  if ! rollback_permitted; then
+    systemctl start securechat-lite.service
+    printf 'Rollback refused because active device verification policies require this release.\n' >&2
+    exit 1
+  fi
   if ! switch "$fallback" || ! systemctl start securechat-lite.service; then
     if test "$(readlink -f "$current")" != "$target"; then switch "$target"; fi
     systemctl start securechat-lite.service
@@ -188,6 +211,9 @@ PY
   find "$target/apps" -type f -exec chmod 0644 {} +
   chmod 0644 "$target/RELEASE.json"
   runuser -u securechat-lite -- "$target/.venv/bin/python" -m pip check
+  wheel="$target/apps/api/pyotp-2.9.0-py3-none-any.whl"
+  test "$(sha256sum "$wheel" | cut -d ' ' -f 1)" = '81c2e5865b8ac55e825b0358e496e1d9387c811e85bb40e71a3b29b288963612'
+  "$target/.venv/bin/python" -m pip install --no-index --no-deps --disable-pip-version-check --target "$target/apps/api" "$wheel"
   for asset in "$old"/apps/web/dist/assets/*; do
     path="$target/apps/web/dist/assets/$(basename "$asset")"
     test -e "$path" || cp -a "$asset" "$path"
@@ -216,11 +242,7 @@ activate)
   test -s "$target/.rehearsal-backup"
   check_release "$target" "$revision" "$revision"
   check_release "$fallback" "$old_backend" "$old_frontend"
-  env_paths=$(cd "$old/apps/api" && runuser -u securechat-lite -- env PYTHONDONTWRITEBYTECODE=1 "$old/.venv/bin/python" -c \
-    'from app.core.config import Settings; s=Settings(); assert s.database_endpoint.get_backend_name() == "sqlite"; print(s.database_endpoint.database); print(s.upload_directory)')
-  db=$(printf '%s\n' "$env_paths" | sed -n '1p')
-  uploads=$(printf '%s\n' "$env_paths" | sed -n '2p')
-  case "$db:$uploads" in "$root"/*:"$root"/*) ;; *) exit 2 ;; esac
+  resolve_data_paths
   nginx -t
   rollback() {
     result=$?
@@ -228,7 +250,7 @@ activate)
     if test "$result" -ne 0; then
       systemctl stop securechat-lite.service || :
       if test "$(sqlite3 -readonly "$db" 'SELECT version_num FROM alembic_version;')" = "$expected_schema"; then
-        switch "$fallback"
+        if rollback_permitted; then switch "$fallback"; else switch "$target"; fi
       else
         switch "$old"
       fi

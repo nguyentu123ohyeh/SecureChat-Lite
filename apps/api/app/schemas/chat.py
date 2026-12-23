@@ -15,6 +15,7 @@ class Person(BaseModel):
     id: UUID
     username: str
     display_name: str
+    avatar_url: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class NewDirect(BaseModel):

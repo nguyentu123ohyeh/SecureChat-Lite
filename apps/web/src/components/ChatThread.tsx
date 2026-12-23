@@ -163,7 +163,12 @@ export function ChatThread({
     }
     const unsubscribe = subscribe(event => {
       if (!('conversation_id' in event) || event.conversation_id !== id) return
-      if (event.type === 'message.new') {
+      if (event.type === 'profile.updated') {
+        const profile = event.profile
+        setHistory(current => ({ ...current, messages: current.messages.map(message => message.sender.id === profile.id
+          ? { ...message, sender: { id: profile.id, name: profile.display_name, avatarUrl: profile.avatar_url ?? undefined } } : message) }))
+        setMembersRevision(value => value + 1)
+      } else if (event.type === 'message.new') {
         if (revisions.current.has(event.message.id)) { refreshMessage(event.message.id); return }
         setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [toMessage(event.message)]) }))
         if (event.message.has_reply || event.message.mention_labels?.length) {

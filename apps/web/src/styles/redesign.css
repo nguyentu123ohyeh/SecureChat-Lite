@@ -203,9 +203,34 @@
 .app-options > label select { height: 36px; min-height: 0; background: var(--surface); }
 .app-options .app-option-check { display: flex; align-items: center; gap: 8px; }
 .app-options .app-option-check input { width: 13px; height: 13px; min-height: 0; margin: 0 3px; padding: 0; }
-.forward-results { max-height: min(55dvh, 440px); overflow: auto; }
-.forward-results .conversation { min-height: 46px; }
-.forward-results .avatar { width: 36px; height: 36px; border-radius: 12px; }
+.group-dialog.forward-dialog { display: none; }
+.group-dialog.forward-dialog[open] {
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px;
+  width: min(438px, calc(100% - 24px)); max-height: min(660px, calc(100dvh - 24px));
+}
+.forward-dialog .forward-fields { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 0; }
+.forward-search { border-radius: 12px; }
+.forward-results { flex: 1 1 auto; min-height: 0; max-height: min(48dvh, 390px); overflow: auto; }
+.forward-dialog .forward-footer { display: flex; justify-content: end; gap: 8px; margin-top: 2px; }
+.forward-footer :is(.primary-button,.secondary-button) { border-radius: 18px; padding-inline: 14px; }
+.group-person-results .selection-row, .folder-conversations .selection-row { gap: 8px; min-height: 48px; border-radius: 8px; }
+.selection-row .avatar { width: 36px; height: 36px; border-radius: 50%; }
+.selection-row-check {
+  display: grid; flex: none; width: 20px; height: 20px; place-items: center;
+  border: 1px solid var(--text-secondary); border-radius: 6px; color: var(--on-accent);
+}
+.selection-row[aria-checked="true"] { background: var(--hover); }
+.selection-row[aria-checked="true"] .selection-row-check { background: var(--accent); border-color: var(--accent); }
+@media (max-width: 680px) {
+  .group-dialog.forward-dialog[open] {
+    inset: auto 0 var(--overlay-bottom, 0px); margin: 0; width: 100%; max-width: none;
+    max-height: calc(var(--overlay-height, 100dvh) - 12px); border-radius: 18px 18px 0 0;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .forward-results { max-height: none; }
+  .forward-dialog .selection-row { min-height: 52px; }
+  .forward-search input { font-size: 16px; }
+}
 
 .composer-area { padding: 4px 11px max(5px, env(safe-area-inset-bottom)); gap: 0; border-top: 1px solid var(--border); }
 .composer { width: 100%; min-height: 40px; align-items: end; gap: 4px; padding: 0; border: 0; border-radius: 0; background: transparent; }

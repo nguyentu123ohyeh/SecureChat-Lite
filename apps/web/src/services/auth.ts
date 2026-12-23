@@ -29,13 +29,21 @@ export async function getAccount(): Promise<Account | null> {
   }
 }
 
-export async function login(username: string, password: string): Promise<Account> {
+export interface DeviceChallenge { challenge: true; expires_in: number }
+
+export async function login(username: string, password: string, rememberSession = false): Promise<Account | DeviceChallenge> {
   const response = await request('auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, remember_session: rememberSession,
+      device_mode: matchMedia('(display-mode: standalone)').matches ? 'pwa' : 'web' }),
   })
-  return await response.json() as Account
+  return await response.json() as Account | DeviceChallenge
+}
+
+export async function completeDeviceChallenge(code: string) {
+  return (await request('auth/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }) })).json() as Promise<Account>
 }
 
 export async function logout(): Promise<void> {

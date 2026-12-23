@@ -60,7 +60,7 @@ def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day1
         day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None,
         day18: bool = False, timeline_priority: bool = False, device_drafts: bool = False,
         encryption_devices: bool = False, mls_browser_dist: Path | None = None,
-        organization: bool = False) -> int:
+        organization: bool = False, emoji_layout: bool = False) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -205,7 +205,12 @@ with Session(build_engine(settings)) as db:
                 screenshots = ROOT / '.verification' / ('day18' if day18 else 'day17') / 'screenshots'
                 screenshots.mkdir(parents=True, exist_ok=True)
                 fixture['screenshots'] = str(screenshots)
-            test = ('tests/organization-e2e.mjs' if organization else
+            if emoji_layout:
+                snapshots = ROOT / '.verification' / 'phase4' / 'layout'
+                snapshots.mkdir(parents=True, exist_ok=True)
+                fixture.update(emojiScreenshots=str(snapshots), recordOverflow=os.getenv('SECURECHAT_RECORD_EMOJI_OVERFLOW') == '1')
+            test = ('tests/emoji-layout-e2e.mjs' if emoji_layout else
+                    'tests/organization-e2e.mjs' if organization else
                     'tests/day22-encryption-devices.mjs' if encryption_devices else
                     'tests/day21-timeline-priority.mjs' if timeline_priority else
                     'tests/day17-soak.mjs' if soak else 'tests/day17-perf.mjs' if benchmark else
@@ -267,6 +272,7 @@ if __name__ == '__main__':
     parser.add_argument('--encryption-devices', action='store_true')
     parser.add_argument('--mls-browser-dist', type=Path)
     parser.add_argument('--organization', action='store_true')
+    parser.add_argument('--emoji-layout', action='store_true')
     options = parser.parse_args()
     raise SystemExit(run(options.browser, options.dist.resolve(), options.day14,
                          options.day15 or options.day16 or options.day17 or options.day18,
@@ -274,4 +280,5 @@ if __name__ == '__main__':
                          options.day17 or options.day18, options.soak, options.benchmark,
                          options.upgrade_from.resolve() if options.upgrade_from else None, options.day18,
                          options.timeline_priority, options.device_drafts, options.encryption_devices or bool(options.mls_browser_dist),
-                         options.mls_browser_dist.resolve() if options.mls_browser_dist else None, options.organization))
+                         options.mls_browser_dist.resolve() if options.mls_browser_dist else None,
+                         options.organization, options.emoji_layout))

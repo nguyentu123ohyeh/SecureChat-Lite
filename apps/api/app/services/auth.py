@@ -16,6 +16,7 @@ from app.db.base import utc_now
 from app.models.account import Session, User
 from app.schemas.auth import LoginRequest, normalize_username
 from app.services.login_throttle import LoginAttempt, refund_success
+from app.services import mfa
 
 
 class AuthTelemetry:
@@ -51,16 +52,30 @@ def authenticate(db: DatabaseSession, credentials: LoginRequest) -> User | None:
     return user if user and user.is_active else None
 
 
-def create_session(db: DatabaseSession, user: User, lifetime: timedelta) -> str:
+def create_session(db: DatabaseSession, user: User, lifetime: timedelta, *, browser: str = '',
+                   mode: str | None = None, trusted: bool = False) -> str:
     token = secrets.token_urlsafe(32)
-    db.add(Session(user_id=user.id, token_hash=hash_session_token(token), expires_at=utc_now() + lifetime))
+    session = Session(user_id=user.id, token_hash=hash_session_token(token), expires_at=utc_now() + lifetime)
+    if trusted:
+        session.trusted_at = utc_now()
+    if mode:
+        session.device_mode = mode
+        session.device_platform = next((name for signature, name in (
+            ('iPhone', 'iOS'), ('iPad', 'iPadOS'), ('Android', 'Android'), ('Windows', 'Windows'),
+            ('Macintosh', 'macOS'), ('Linux', 'Linux')) if signature in browser), None)
+        session.device_browser = next((name for signature, name in (
+            ('Edg', 'Edge'), ('Firefox', 'Firefox'), ('FxiOS', 'Firefox'), ('CriOS', 'Chrome'), ('Chrome', 'Chrome'),
+            ('Safari', 'Safari')) if signature in browser), None)
+    db.add(session)
     return token
 
 
 def start_session(
     db: DatabaseSession, credentials: LoginRequest, lifetime: timedelta, old_token: str | None, attempt: LoginAttempt,
     commit_access_change: Callable[[DatabaseSession], None],
-) -> tuple[User, str] | None:
+    browser: str = '',
+    challenge_seconds: int = 180,
+) -> tuple[User, str] | mfa.ChallengeIssued | None:
     user = authenticate(db, credentials)
     if user is None:
         return None
@@ -77,14 +92,15 @@ def start_session(
     ):
         return None
 
+    challenge, trusted = mfa.issue(db, user, credentials, challenge_seconds, old_token)
     revoke_session(db, old_token)
-    token = create_session(db, user, lifetime)
+    token = None if challenge else create_session(db, user, lifetime, browser=browser, mode=credentials.device_mode, trusted=trusted)
     refund_success(db, attempt)
     if old_token:
         commit_access_change(db)
     else:
         db.commit()
-    return user, token
+    return challenge if challenge else (user, token)
 
 
 def session_user(db: DatabaseSession, token: str | None) -> User | None:

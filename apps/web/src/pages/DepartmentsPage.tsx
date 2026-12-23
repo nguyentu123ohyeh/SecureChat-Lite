@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Brand } from '../components/Brand'
+import { DepartmentAvatar } from '../components/DepartmentAvatar'
 import { ThemeButton, type ThemeControls } from '../components/ThemeButton'
 import { listUsers, type ManagedUser } from '../services/admin'
 import { ApiError } from '../services/auth'
@@ -137,6 +138,8 @@ export function DepartmentsPage({ theme, toggleTheme, refreshSession }: ThemeCon
               <button className="primary-button" disabled={pending || !fields.name.trim()}>{detail ? 'Lưu phòng ban' : 'Tạo phòng ban'}</button>
             </form>
             {detail && <>
+              <DepartmentAvatar key={detail.id} id={detail.id} name={detail.name} src={detail.avatar_url}
+                onChange={() => setRevision(value => value + 1)} />
               <h2>Thành viên</h2>
               <label>Tìm nhân viên<input type="search" value={employeeQuery} onChange={event => setEmployeeQuery(event.target.value)} /></label>
               <ul className="organization-list">{employees.filter(item => !detail.members.some(member => member.id === item.id)).map(item => <li key={item.id}>

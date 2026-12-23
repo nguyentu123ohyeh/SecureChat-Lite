@@ -8,13 +8,12 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from starlette.websockets import WebSocketDisconnect
 
 from app.cli import bootstrap_admin
-from app.core.security import COOKIE_NAME
-from app.schemas.auth import LoginRequest
-from app.services.auth import authenticate, create_session
+from app.core.security import COOKIE_NAME, hash_password, hash_session_token, verify_password
+from app.db.base import utc_now
 from app.main import create_app
 from app.models.chat import Conversation, ConversationMember, Message
 
@@ -54,11 +53,27 @@ def sign_in(client, credentials):
 def historical_sign_in(client, credentials):
     """Issue a session on a schema that predates the login counter migration."""
     with client.app.state.session_factory() as db:
-        user = authenticate(db, LoginRequest.model_validate(credentials))
-        assert user is not None
-        actor = Actor(client, str(user.id), create_session(db, user, timedelta(hours=24)), credentials)
+        row = db.execute(text('SELECT id, password_hash FROM users WHERE username = :name AND is_active'),
+                         {'name': credentials['username']}).one()
+        assert verify_password(credentials['password'], row.password_hash)
+        token = secrets.token_urlsafe(32)
+        now = utc_now()
+        db.execute(text('INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) '
+                        'VALUES (:id, :user, :token, :expires, :created)'),
+                   {'id': uuid4().hex, 'user': row.id, 'token': hash_session_token(token),
+                    'expires': now + timedelta(hours=24), 'created': now})
+        from uuid import UUID
+        actor = Actor(client, str(UUID(row.id)), token, credentials)
         db.commit()
     return actor
+
+
+def seed_historical_user(db, username, display_name, password, role='admin'):
+    db.execute(text('INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at, updated_at) '
+                    'VALUES (:id, :username, :display, :password, :role, 1, :now, :now)'),
+               {'id': uuid4().hex, 'username': username, 'display': display_name, 'password': hash_password(password),
+                'role': role, 'now': utc_now()})
+    db.commit()
 
 
 def member(admin, username, display_name):

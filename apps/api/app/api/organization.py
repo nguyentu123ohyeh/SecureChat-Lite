@@ -1,5 +1,5 @@
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -7,13 +7,16 @@ from sqlalchemy import func, select
 
 from app.api.admin import require_admin, require_admin_write
 from app.api.admin_audit import AuditedAdminRoute, save_audit
-from app.api.auth import Db
-from app.api.chat import ChatUser, ChatWriter
+from app.api.auth import Db, check_origin
+from app.api.chat import ChatUser, ChatWriter, require_chat_writer
+from app.core.encryption import seal_message
 from app.models.account import User
 from app.models.chat import ConversationMember, GroupInfo
 from app.models.messaging import SavedConversation
 from app.models.organization import Department, DepartmentGroup, DepartmentMember, PersonalFolder, PersonalFolderConversation
 from app.services.chat import require_member
+from app.services.avatars import DEPARTMENT_AVATAR, prepare_avatar, protected_avatar
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(tags=['organization'])
 admin_router = APIRouter(prefix='/admin/departments', tags=['departments'], route_class=AuditedAdminRoute)
@@ -62,7 +65,7 @@ def metadata(item):
 
 
 def department_metadata(item):
-    return {**metadata(item), 'description': item.description, 'archived': item.archived}
+    return {**metadata(item), 'description': item.description, 'archived': item.archived, 'avatar_url': item.avatar_url}
 
 
 def folder_metadata(item, conversation_ids):
@@ -139,6 +142,51 @@ def roster(db, department_id):
              'is_active': user.is_active, 'role': membership.role}
             for membership, user in db.execute(select(DepartmentMember, User).join(User, User.id == DepartmentMember.user_id)
                 .where(DepartmentMember.department_id == department_id).order_by(User.username))]
+
+
+def department_avatar_access(db, department_id, actor, write=False):
+    department = department_or_404(db, department_id)
+    if actor.role == 'admin':
+        return department
+    member = db.get(DepartmentMember, (department_id, actor.id))
+    if department.archived or member is None or (write and member.role != 'manager'):
+        raise HTTPException(404, 'Department not found')
+    return department
+
+
+@router.get('/organization/departments/{department_id}/avatar')
+def get_department_avatar(db: Db, actor: ChatUser, department_id: UUID):
+    department = department_avatar_access(db, department_id, actor)
+    return protected_avatar(db, department_id, DEPARTMENT_AVATAR, department.avatar_ciphertext)
+
+
+@router.post('/organization/departments/{department_id}/avatar', status_code=204)
+async def save_department_avatar(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatUser, department_id: UUID):
+    check_origin(request)
+    department_avatar_access(db, department_id, actor, write=True)
+    data = await request.body()
+
+    def save():
+        ready = prepare_avatar(data, request.app.state.attachment_scanner)
+        writer = require_chat_writer(request, db)
+        department = department_avatar_access(db, department_id, writer, write=True)
+        department.avatar_ciphertext = seal_message(db.info['data_keys'], department_id, DEPARTMENT_AVATAR, ready)
+        department.avatar_version = uuid4()
+        people = linked_people(db, department_id)
+        db.commit()
+        invalidate(request, tasks, people)
+
+    await run_in_threadpool(save)
+
+
+@router.delete('/organization/departments/{department_id}/avatar', status_code=204)
+def remove_department_avatar(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, department_id: UUID):
+    department = department_avatar_access(db, department_id, actor, write=True)
+    department.avatar_ciphertext = None
+    department.avatar_version = None
+    people = linked_people(db, department_id)
+    db.commit()
+    invalidate(request, tasks, people)
 
 
 @router.post('/folders', status_code=201)

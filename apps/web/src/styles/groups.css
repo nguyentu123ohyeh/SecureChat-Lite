@@ -63,3 +63,8 @@
 }
 .group-info-action { display: inline-flex; width: fit-content; align-items: center; gap: 6px; min-height: 34px; font-size: .8rem; }
 .group-info-action:disabled { opacity: .6; }
+.avatar-crop { display: grid; gap: 6px; min-width: 0; }
+.avatar-crop canvas { width: min(100%, 160px); height: auto; aspect-ratio: 1; border: 1px solid var(--border); }
+.avatar-crop input[type="range"] { min-width: 0; width: 100%; }
+.group-avatar-button { display: grid; padding: 0; border: 0; border-radius: 50%; background: transparent; }
+.group-avatar-preview { display: block; width: min(384px, 100%); max-height: 60dvh; object-fit: contain; margin-inline: auto; }

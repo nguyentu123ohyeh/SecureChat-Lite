@@ -3,6 +3,7 @@ export interface Account {
   username: string
   display_name: string
   role: 'admin' | 'member'
+  avatar_url?: string | null
 }
 
 export interface Conversation {

@@ -1,11 +1,8 @@
-import base64
 import re
-from io import BytesIO
 from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
-from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import HttpUrl
 
 from app.api.auth import Db
@@ -18,36 +15,15 @@ from starlette.concurrency import run_in_threadpool
 from app.schemas.chat import GroupSummary
 from app.schemas.groups import AddMember, ChangeMemberRole, GroupResponse, NewGroup, UpdateGroup
 from app.services import chat, groups, messaging
+from app.services.avatars import prepare_avatar, protected_avatar
 
 router = APIRouter(prefix="/groups", tags=["groups"])
-
-
-def prepare_avatar(data: bytes) -> str:
-    try:
-        with Image.open(BytesIO(data), formats=('PNG', 'JPEG', 'WEBP')) as image:
-            if image.width * image.height > 16_000_000 or getattr(image, 'is_animated', False):
-                raise ValueError
-            image = ImageOps.exif_transpose(image)
-            image.thumbnail((384, 384))
-            clean = Image.new('RGB', image.size, (255, 255, 255))
-            pixels = image.convert('RGBA')
-            clean.paste(pixels, mask=pixels.getchannel('A'))
-            output = BytesIO()
-            clean.save(output, format='JPEG', quality=88, optimize=True)
-            return base64.b64encode(output.getvalue()).decode('ascii')
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
-        raise HTTPException(status_code=415, detail="Invalid avatar image") from None
 
 
 @router.get('/{group_id}/avatar')
 def get_avatar(db: Db, actor: ChatUser, group_id: UUID):
     info, _ = groups.group_access(db, group_id, actor.id)
-    if not info.avatar_ciphertext:
-        raise HTTPException(status_code=404, detail="Avatar not found")
-    encoded = open_message(db.info['data_keys'], group_id, AVATAR_CONTEXT, info.avatar_ciphertext)
-    return Response(base64.b64decode(encoded), media_type='image/jpeg', headers={
-        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
-    })
+    return protected_avatar(db, group_id, AVATAR_CONTEXT, info.avatar_ciphertext)
 
 
 @router.post('/{group_id}/avatar', response_model=GroupResponse)
@@ -57,7 +33,7 @@ async def upload_avatar(request: Request, tasks: BackgroundTasks, db: Db, actor:
     data = await request.body()
 
     def save():
-        prepared = prepare_avatar(data)
+        prepared = prepare_avatar(data, request.app.state.attachment_scanner)
         writer = require_chat_writer(request, db)
         info, membership = groups.group_access(db, group_id, writer.id)
         groups.require_role(membership, 'owner')

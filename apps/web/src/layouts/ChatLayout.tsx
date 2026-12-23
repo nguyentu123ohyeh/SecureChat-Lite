@@ -21,9 +21,14 @@ import { MessageTimeline } from '../components/MessageTimeline'
 import { MessageSearch, foldSearch } from '../components/MessageSearch'
 import { GroupDialog } from '../components/GroupDialog'
 import { PasswordDialog } from '../components/PasswordDialog'
+import { SessionDevices } from '../components/SessionDevices'
+import { DeviceVerification } from '../components/DeviceVerification'
+import { ProfileDialog } from '../components/ProfileDialog'
+import { AppLockSettings } from '../components/AppLockView'
 import { ThemeButton } from '../components/ThemeButton'
 import type { ThemeControls } from '../components/ThemeButton'
 import { useChat } from '../hooks/useChat'
+import type { AppLock } from '../hooks/useAppLock'
 import { useNotificationSound } from '../hooks/useNotificationSound'
 import { useOrganization } from '../hooks/useOrganization'
 import { logout } from '../services/auth'
@@ -41,6 +46,8 @@ import '../styles/organization.css'
 interface Props extends ThemeControls {
   account: Account
   onLogout: () => void
+  onProfileChange: () => void
+  appLock: AppLock
 }
 
 const smallScreen = '(max-width: 680px)'
@@ -53,7 +60,7 @@ function requestedId(key: 'chat' | 'message') {
   return id && conversationId.test(id) ? id : null
 }
 
-export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
+export function ChatLayout({ account, onLogout, onProfileChange, appLock, theme, toggleTheme }: Props) {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState(() => requestedId('chat'))
   const [requestedMessage, setRequestedMessage] = useState(() => requestedId('message'))
@@ -64,6 +71,12 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const [openError, setOpenError] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
+  const [deviceSettings, setDeviceSettings] = useState(false)
+  const [verificationOpen, setVerificationOpen] = useState(false)
+  const [loginRevision, setLoginRevision] = useState(0)
+  const [loginNotice, setLoginNotice] = useState(false)
+  const [profileSettings, setProfileSettings] = useState(false)
+  const [lockSettings, setLockSettings] = useState(false)
   const [searchingMessages, setSearchingMessages] = useState(false)
   const [appOptions, setAppOptions] = useState(false)
   const waitingUpdate = useWaitingUpdate()
@@ -96,6 +109,12 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
   const searchInput = useRef<HTMLInputElement>(null)
   const accountMenu = useRef<HTMLDetailsElement>(null)
   const chat = useChat(query.trim(), onLogout)
+  useEffect(() => chat.socket.subscribe(event => {
+    if (event.type === 'login.notice') {
+      setLoginRevision(value => value + 1)
+      setLoginNotice(true)
+    }
+  }), [chat.socket.subscribe])
   const organization = useOrganization(chat.socket.version, chat.socket.subscribe, chat.handleAuthError)
   useNotificationSound(account.id, chat.socket.subscribe, preferencesReady ? preferences : null)
   const { conversations, refresh } = chat
@@ -466,13 +485,17 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
                 <Brand />
                 <button className="icon-button" type="button" aria-label="Đóng tài khoản" onClick={closeAccountMenu}><X size={18} /></button>
               </div>
-              <div className="account-drawer-identity"><Avatar name={account.display_name} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
+              <div className="account-drawer-identity"><Avatar name={account.display_name} src={account.avatar_url ?? undefined} /><span><strong>{account.display_name}</strong><small>@{account.username}</small></span></div>
+              <button type="button" onClick={() => { closeAccountMenu(); setProfileSettings(true) }}>Hồ sơ cá nhân</button>
               {account.role === 'admin' && <a href="#/admin/users"><ShieldCheck size={17} aria-hidden="true" /> Quản trị tài khoản</a>}
               {account.role === 'admin' && <a href="#/admin/departments"><Building2 size={17} aria-hidden="true" /> Quản trị phòng ban</a>}
               <button className="drawer-search" type="button" onClick={() => { closeAccountMenu(); setGlobalSearch(true) }}><FolderSearch size={17} />Tìm kiếm toàn hệ thống</button>
               <button className="drawer-collapse" type="button" onClick={() => { closeAccountMenu(); setSidebarCollapsed(true) }}><PanelLeft size={17} />Thu gọn thanh hội thoại</button>
               <div className="drawer-theme"><ThemeButton theme={theme} toggleTheme={toggleTheme} /></div>
               <button type="button" onClick={() => { closeAccountMenu(); setChangingPassword(true) }}>Đổi mật khẩu</button>
+              <button type="button" onClick={() => { closeAccountMenu(); setDeviceSettings(true) }}>Thiết bị đăng nhập</button>
+              <button type="button" onClick={() => { closeAccountMenu(); setVerificationOpen(true); setLoginNotice(false) }}>Xác thực thiết bị mới</button>
+              <button type="button" onClick={() => { closeAccountMenu(); setLockSettings(true) }}>Khóa ứng dụng</button>
               <button type="button" onClick={signOut} disabled={signingOut}><LogOut size={17} />{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
               {error && <p className="form-error" role="alert">{error}</p>}
             </div>
@@ -499,7 +522,9 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
               <span className="directory-label">{directoryFilters[filter]}</span>
             </button>)}
           {organization.catalog.departments.map(item => <button key={item.id} type="button" title={item.name} aria-pressed={activeDepartment?.id === item.id}
-            onClick={() => chooseDirectory(`department:${item.id}`)}><Building2 size={16} aria-hidden="true" /><span className="directory-label">{item.name}</span>
+            onClick={() => chooseDirectory(`department:${item.id}`)}>
+            {item.avatar_url ? <span className="directory-department-avatar"><Avatar name={item.name} src={item.avatar_url} group /></span>
+              : <Building2 size={16} aria-hidden="true" />}<span className="directory-label">{item.name}</span>
             {!!folderBadges.get(item.id) && <span className="unread-count">{folderBadges.get(item.id)}</span>}
           </button>)}
           {organization.catalog.folders.map(item => <button key={item.id} type="button" title={item.name} aria-pressed={activeFolder?.id === item.id}
@@ -516,6 +541,8 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
             aria-pressed={compactFolders} onClick={() => setCompactFolders(value => !value)}><PanelLeft size={16} /></button>
         </div>
         <nav className="conversation-list" aria-labelledby="conversations-title">
+          {loginNotice && <button type="button" className="secondary-button directory-update"
+            onClick={() => { setLoginNotice(false); setVerificationOpen(true) }}>Có yêu cầu đăng nhập mới</button>}
           {selection && <div className="conversation-selection">
             <strong>{selectedChats.length} hội thoại đã chọn</strong>
             <button type="button" disabled={bulkPending} onClick={() => setSelection(null)}>Hủy</button>
@@ -561,7 +588,7 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
               {chat.people.map(person => <li key={person.id}>
                 <button type="button" className="conversation" disabled={openingPerson !== null}
                   onClick={event => { void openPerson(person.id, event.currentTarget) }}>
-                  <Avatar name={person.display_name} />
+                  <Avatar name={person.display_name} src={person.avatar_url ?? undefined} />
                   <span className="conversation-content">
                     <span className="conversation-title"><strong>{person.display_name}</strong></span>
                     <span className="conversation-preview"><span>@{person.username}</span></span>
@@ -652,6 +679,12 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         )}
       </section>
       {changingPassword && <PasswordDialog onClose={() => setChangingPassword(false)} onLogout={onLogout} />}
+      {deviceSettings && <SessionDevices onClose={() => setDeviceSettings(false)} />}
+      {verificationOpen && <DeviceVerification revision={loginRevision} onClose={() => setVerificationOpen(false)} />}
+      {lockSettings && <AppLockSettings appLock={appLock} onClose={() => setLockSettings(false)} />}
+      {profileSettings && <ProfileDialog onChange={onProfileChange}
+        onClose={() => setProfileSettings(false)}
+        onPassword={() => { setProfileSettings(false); setChangingPassword(true) }} />}
       {appOptions && <AppOptions accountId={account.id} theme={theme} toggleTheme={toggleTheme} onClose={() => setAppOptions(false)} />}
       {manageFolders && <FolderManager folders={organization.catalog.folders} conversations={conversations} unread={folderBadges}
         onClose={() => setManageFolders(false)} onChange={organization.refresh} onAuthError={chat.handleAuthError} />}
@@ -667,7 +700,8 @@ export function ChatLayout({ account, onLogout, theme, toggleTheme }: Props) {
         onAuthError={chat.handleAuthError} onClose={() => setSelectionFolders(false)}
         onFoldersChanged={() => { organization.refresh(); setSelection(null) }}
         onPreference={changePreference} onRead={markConversationRead} onLeft={refresh} onSelect={() => setSelectionFolders(false)} />}
-      {activeRoster && <DepartmentRoster key={activeRoster.id} id={activeRoster.id} name={activeRoster.name} onClose={() => setRoster(undefined)} />}
+      {activeRoster && <DepartmentRoster key={activeRoster.id} id={activeRoster.id} name={activeRoster.name}
+        src={activeRoster.avatar_url} onChange={organization.refresh} onClose={() => setRoster(undefined)} />}
       {globalSearch && <MessageSearch conversations={conversations.filter(item => item.id !== saved)}
         onClose={() => setGlobalSearch(false)} onAuthError={chat.handleAuthError}
         onConversation={id => { setGlobalSearch(false); navigate(id) }}

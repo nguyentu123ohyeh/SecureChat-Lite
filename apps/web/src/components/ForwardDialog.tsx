@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { Search, Send } from 'lucide-react'
 import { forwardMessage, listConversations, openDirect, searchPeople } from '../services/chat'
 import type { Person } from '../services/chat'
 import type { ChatMessage, Conversation } from '../types/chat'
 import { GroupDialog } from './GroupDialog'
-import { Avatar } from './Avatar'
+import { SelectionRow } from './SelectionRow'
+import { foldSearch } from './MessageSearch'
+
+type Target = { id: string; person?: boolean }
 
 export function ForwardDialog({ source, messages, onClose, onDone, handleAuthError }: {
   source: string; messages: ChatMessage[]; onClose: () => void; onDone: () => void;
@@ -14,7 +18,7 @@ export function ForwardDialog({ source, messages, onClose, onDone, handleAuthErr
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
-  const [targets, setTargets] = useState<string[]>([])
+  const [targets, setTargets] = useState<Target[]>([])
   const keys = useRef(new Map<string, string>())
 
   useEffect(() => {
@@ -37,12 +41,20 @@ export function ForwardDialog({ source, messages, onClose, onDone, handleAuthErr
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [query, handleAuthError])
 
-  async function send(target: () => Promise<string[]>) {
-    if (sending) return
+  function toggle(target: Target) {
+    setTargets(current => current.some(item => item.id === target.id && item.person === target.person)
+      ? current.filter(item => item.id !== target.id || item.person !== target.person)
+      : current.length < 10 ? [...current, target] : current)
+  }
+
+  async function send() {
+    if (sending || !targets.length) return
     setSending(true)
     setError('')
     try {
-      for (const id of await target()) {
+      const resolved = new Set<string>()
+      for (const target of targets) resolved.add(target.person ? (await openDirect(target.id)).id : target.id)
+      for (const id of resolved) {
         for (const message of messages) {
           const pair = `${id}:${message.id}`
           const key = keys.current.get(pair) ?? crypto.randomUUID()
@@ -56,31 +68,37 @@ export function ForwardDialog({ source, messages, onClose, onDone, handleAuthErr
     } finally { setSending(false) }
   }
 
-  return <GroupDialog title="Chuyển tiếp tin nhắn" pending={sending} onClose={onClose}>
-    <fieldset disabled={sending}>
-      <label htmlFor="forward-search">Tìm người dùng hoặc nhóm</label>
-      <input id="forward-search" type="search" placeholder="Tìm tên người hoặc nhóm" value={query} onChange={event => setQuery(event.target.value)} />
+  const term = foldSearch(query.trim())
+  const candidates = conversations.filter(item => foldSearch(`${item.name} ${item.username ?? ''}`).includes(term))
+  const directoryPeople = people.filter(person => !conversations.some(item => item.peerId === person.id))
+  return <GroupDialog title="Chuyển tiếp tin nhắn" pending={sending} onClose={onClose} className="forward-dialog">
+    <fieldset disabled={sending} className="forward-fields">
+      <label className="search-field forward-search">
+        <Search size={18} aria-hidden="true" />
+        <input aria-label="Tìm người dùng hoặc nhóm" type="search" placeholder="Tìm tên người hoặc nhóm"
+          value={query} onChange={event => setQuery(event.target.value)} />
+      </label>
       <ul className="group-person-results forward-results">
-        {conversations.filter(item => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(item =>
-          <li key={item.id}><label className="forward-option"><input type="checkbox" checked={targets.includes(item.id)}
-            aria-label={`Chọn ${item.name}`} onChange={event => setTargets(current => event.target.checked
-              ? [...current, item.id].slice(0, 10) : current.filter(id => id !== item.id))} />
-          <button type="button" className="conversation" onClick={() => void send(async () => [item.id])}>
-            <Avatar name={item.name} src={item.avatarUrl} group={item.kind === 'group'} />
-            <span>{item.name} · {item.kind === 'group' ? 'Nhóm' : 'Hội thoại'}</span>
-          </button></label></li>)}
-        {people.map(person => <li key={person.id}><button type="button" className="conversation"
-          onClick={() => void send(async () => [(await openDirect(person.id)).id])}>
-          <Avatar name={person.display_name} /><span>{person.display_name} · @{person.username}</span>
-        </button></li>)}
+        {candidates.map(item => {
+          const selected = targets.some(target => !target.person && target.id === item.id)
+          return <li key={item.id}><SelectionRow name={item.name} avatar={item.avatarUrl} group={item.kind === 'group'}
+            detail={item.kind === 'group' ? 'Nhóm' : item.username ? `@${item.username}` : 'Hội thoại'}
+            selected={selected} disabled={!selected && targets.length >= 10} onToggle={() => toggle({ id: item.id })} /></li>
+        })}
+        {directoryPeople.map(person => {
+          const selected = targets.some(target => target.person && target.id === person.id)
+          return <li key={person.id}><SelectionRow name={person.display_name} detail={`@${person.username}`} avatar={person.avatar_url}
+            selected={selected} disabled={!selected && targets.length >= 10} onToggle={() => toggle({ id: person.id, person: true })} /></li>
+        })}
+        {!candidates.length && !directoryPeople.length && <li className="group-dialog-note">Không có hội thoại phù hợp.</li>}
       </ul>
-      <footer><button type="button" className="secondary-button" onClick={onClose}>Hủy</button>
-        <button type="button" className="primary-button" disabled={!targets.length} onClick={() => void send(async () => targets)}>
-          {targets.length ? `Chuyển tiếp đến ${targets.length} hội thoại` : 'Xác nhận chuyển tiếp'}
-        </button>
-      </footer>
       {error && <p role="alert" className="form-error">{error}</p>}
       {sending && <p role="status">Đang chuyển tiếp…</p>}
+      <footer className="forward-footer"><button type="button" className="secondary-button" onClick={onClose}>Hủy</button>
+        <button type="button" className="primary-button" disabled={!targets.length} onClick={() => void send()}>
+          <Send size={16} aria-hidden="true" />{targets.length ? `Chuyển tiếp (${targets.length})` : 'Chuyển tiếp'}
+        </button>
+      </footer>
     </fieldset>
   </GroupDialog>
 }

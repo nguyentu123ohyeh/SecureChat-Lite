@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Check, Plus, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { searchPeople } from '../services/chat'
 import type { Person } from '../services/chat'
 import { addGroupMember, createGroup, groupError, updateGroup, uploadGroupAvatar } from '../services/groups'
 import type { GroupDetails } from '../services/groups'
-import { Avatar } from './Avatar'
+import { AvatarCrop } from './AvatarCrop'
+import { SelectionRow } from './SelectionRow'
 import { GroupDialog } from './GroupDialog'
 
 type Mode = { kind: 'create' } | { kind: 'edit' | 'add'; group: GroupDetails }
@@ -23,6 +24,8 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
   const [name, setName] = useState(group?.name ?? '')
   const [description, setDescription] = useState(group?.description ?? '')
   const [avatar, setAvatar] = useState<File>()
+  const [croppedAvatar, setCroppedAvatar] = useState<File>()
+  const [removeAvatar, setRemoveAvatar] = useState(false)
   const [selection, setSelection] = useState<Person[]>([])
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Person[]>([])
@@ -63,16 +66,17 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || (mode.kind === 'add' ? !selection.length : !name.trim())) return
+    if (pending || (avatar && !croppedAvatar) || (mode.kind === 'add' ? !selection.length : !name.trim())) return
     setPending(true)
     setError('')
     try {
+      if (croppedAvatar && mode.kind === 'edit') await uploadGroupAvatar(mode.group.id, croppedAvatar)
       const result = mode.kind === 'create'
         ? await createGroup(name.trim(), description.trim(), selection.map(person => person.id))
         : mode.kind === 'edit'
-          ? await updateGroup(mode.group.id, name.trim(), description.trim())
+          ? await updateGroup(mode.group.id, name.trim(), description.trim(), removeAvatar)
           : await addGroupMember(mode.group.id, selection[0].id)
-      onDone(avatar && mode.kind === 'edit' ? await uploadGroupAvatar(result.id, avatar) : result)
+      onDone(result)
     } catch (cause) {
       if (!handleAuthError(cause)) setError(groupError(cause))
     } finally {
@@ -93,8 +97,20 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
           </>}
           {mode.kind === 'edit' && <>
             <label htmlFor="group-avatar">Thay ảnh đại diện nhóm</label>
-            <input id="group-avatar" type="file" accept="image/*"
-              onChange={event => setAvatar(event.target.files?.[0])} />
+            <input id="group-avatar" type="file" accept="image/jpeg,image/png,image/webp"
+              onChange={event => {
+                setAvatar(event.target.files?.[0])
+                setCroppedAvatar(undefined)
+                setRemoveAvatar(false)
+              }} />
+            {avatar && <AvatarCrop key={`${avatar.name}:${avatar.lastModified}`} file={avatar} onReady={setCroppedAvatar} />}
+            {avatar && <button type="button" className="secondary-button" onClick={() => {
+              setAvatar(undefined); setCroppedAvatar(undefined)
+            }}>Bỏ ảnh đã chọn</button>}
+            {mode.group.avatar_url && !avatar && <label className="remember-session">
+              <input type="checkbox" checked={removeAvatar} onChange={event => setRemoveAvatar(event.target.checked)} />
+              Xóa ảnh đại diện khi lưu
+            </label>}
           </>}
           {mode.kind !== 'edit' && <>
             <label htmlFor="group-user-search">Tìm nhân viên</label>
@@ -119,14 +135,8 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
                 {candidates.map(person => {
                   const picked = selection.some(item => item.id === person.id)
                   return <li key={person.id}>
-                    <button type="button" className="conversation" onClick={() => pick(person)} aria-pressed={picked}>
-                      <Avatar name={person.display_name} />
-                      <span className="conversation-content">
-                        <span className="conversation-title"><strong>{person.display_name}</strong></span>
-                        <span className="conversation-preview"><span>@{person.username}</span></span>
-                      </span>
-                      {picked ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
-                    </button>
+                    <SelectionRow name={person.display_name} detail={`@${person.username}`} avatar={person.avatar_url}
+                      selected={picked} onToggle={() => pick(person)} />
                   </li>
                 })}
               </ul>)}
@@ -135,7 +145,7 @@ export function GroupEditor({ mode, onClose, onDone, handleAuthError }: Props) {
         {error && <p className="form-error" role="alert">{error}</p>}
         <footer>
           <button type="button" className="secondary-button" onClick={onClose} disabled={pending}>Hủy</button>
-          <button className="primary-button" disabled={pending || (mode.kind === 'add' ? !selection.length : !name.trim())}>
+          <button className="primary-button" disabled={pending || Boolean(avatar && !croppedAvatar) || (mode.kind === 'add' ? !selection.length : !name.trim())}>
             {pending ? 'Đang lưu…' : mode.kind === 'edit' ? 'Lưu thay đổi' : title[mode.kind]}
           </button>
         </footer>

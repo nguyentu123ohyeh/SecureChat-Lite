@@ -7,10 +7,11 @@ interface Props {
   pending: boolean
   onClose: () => void
   children: ReactNode
+  className?: string
   anchor?: { x: number; y: number; element?: HTMLElement; ignoreClickUntil?: number }
 }
 
-export function GroupDialog({ title, pending, onClose, children, anchor }: Props) {
+export function GroupDialog({ title, pending, onClose, children, anchor, className }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useLayoutEffect(() => {
@@ -56,9 +57,27 @@ export function GroupDialog({ title, pending, onClose, children, anchor }: Props
       dialog.style.removeProperty('max-height')
     }
   }, [anchor])
+  useEffect(() => {
+    const dialog = ref.current
+    const viewport = window.visualViewport
+    if (className !== 'forward-dialog' || !dialog || !viewport) return
+    function fit() {
+      if (!dialog || !viewport) return
+      dialog.style.setProperty('--overlay-height', `${viewport.height}px`)
+      dialog.style.setProperty('--overlay-bottom',
+        `${Math.max(0, document.documentElement.clientHeight - viewport.offsetTop - viewport.height)}px`)
+    }
+    fit()
+    viewport.addEventListener('resize', fit)
+    viewport.addEventListener('scroll', fit)
+    return () => {
+      viewport.removeEventListener('resize', fit)
+      viewport.removeEventListener('scroll', fit)
+    }
+  }, [className])
 
   return (
-    <dialog ref={ref} className={`account-dialog group-dialog${anchor ? ' message-context-menu' : ''}`} aria-labelledby={titleId}
+    <dialog ref={ref} className={['account-dialog', 'group-dialog', anchor && 'message-context-menu', className].filter(Boolean).join(' ')} aria-labelledby={titleId}
       onClick={event => {
         if (anchor && event.target === event.currentTarget && !pending
           && (event.detail === 0 || performance.now() >= (anchor.ignoreClickUntil ?? 0))) onClose()

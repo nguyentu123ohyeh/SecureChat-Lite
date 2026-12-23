@@ -16,6 +16,7 @@ export interface Department {
   description: string
   position: number
   archived: boolean
+  avatar_url?: string | null
 }
 
 export interface DepartmentMember {
@@ -57,6 +58,8 @@ export const getDepartments = (signal?: AbortSignal) => read<Department[]>(admin
 export const getDepartment = (id: string, signal?: AbortSignal) => read<DepartmentDetail>(`${adminPath}/${id}`, signal)
 export const getDepartmentMembers = (id: string, signal?: AbortSignal) =>
   read<DepartmentMember[]>(`organization/departments/${id}/members`, signal)
+export const updateDepartmentAvatar = (id: string, file?: File) => request(`organization/departments/${id}/avatar`,
+  file ? { method: 'POST', body: file } : { method: 'DELETE' })
 export const findDepartmentGroups = (q: string, signal?: AbortSignal) =>
   read<DepartmentGroup[]>(`${adminPath}/groups?${new URLSearchParams({ q })}`, signal)
 export const saveDepartment = (fields: Pick<Department, 'name' | 'description' | 'archived'>, id?: string) =>

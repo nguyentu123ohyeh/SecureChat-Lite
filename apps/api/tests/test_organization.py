@@ -4,11 +4,10 @@ from uuid import uuid4
 
 from alembic import command
 
-from app.cli import bootstrap_admin
 from app.db.session import build_engine
 from sqlalchemy import event
 from sqlalchemy.orm import Session
-from test_chat import chat_admin, member, sign_in  # noqa: F401
+from test_chat import chat_admin, member, seed_historical_user, sign_in  # noqa: F401
 
 
 ADMIN = '/api/admin/departments'
@@ -80,15 +79,16 @@ def test_staging_schema_upgrade_preserves_existing_rows(migration):
     engine = build_engine(settings)
     try:
         with Session(engine) as db:
-            assert bootstrap_admin(db, 'previous-admin', 'Admin mẫu', secrets.token_urlsafe(24))
+            seed_historical_user(db, 'previous-admin', 'Admin mẫu', secrets.token_urlsafe(24))
     finally:
         engine.dispose()
     with sqlite3.connect(settings.sqlite_path) as db:
-        before = db.execute('SELECT * FROM users').fetchall()
+        query = 'SELECT id, username, password_hash, display_name, role, is_active, created_at, updated_at FROM users'
+        before = db.execute(query).fetchall()
     command.upgrade(config, 'head')
     command.check(config)
     with sqlite3.connect(settings.sqlite_path) as db:
-        assert db.execute('SELECT * FROM users').fetchall() == before
+        assert db.execute(query).fetchall() == before
         assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
 
@@ -125,7 +125,7 @@ def test_folder_icons_migrate_with_existing_links(migration):
     engine = build_engine(settings)
     try:
         with Session(engine) as db:
-            assert bootstrap_admin(db, 'folder-migration', 'Migration fixture', secrets.token_urlsafe(24))
+            seed_historical_user(db, 'folder-migration', 'Migration fixture', secrets.token_urlsafe(24))
     finally:
         engine.dispose()
     folder = uuid4().hex

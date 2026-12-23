@@ -1,12 +1,14 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Brand } from './components/Brand'
+import { LockedApp } from './components/AppLockView'
 import { registerApp, syncBadge } from './components/AppOptions'
 import { useTheme } from './hooks/useTheme'
+import { useAppLock, type AppLock } from './hooks/useAppLock'
 import { ChatLayout } from './layouts/ChatLayout'
 import { AdminPage } from './pages/AdminPage'
 import { LoginPage } from './pages/LoginPage'
-import { ApiError, getAccount, request } from './services/auth'
+import { ApiError, getAccount, logout, request } from './services/auth'
 import { clearDrafts } from './services/drafts'
 import type { Account } from './types/chat'
 import './styles/app.css'
@@ -27,6 +29,13 @@ document.addEventListener('click', event => {
 
 type SessionState = { status: 'loading' | 'unavailable' } | { status: 'ready'; account: Account | null }
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then(module => ({ default: module.DepartmentsPage })))
+
+function ProtectedView({ accountId, onLogout, children }: {
+  accountId: string; onLogout: () => void; children: (lock: AppLock) => React.ReactNode
+}) {
+  const lock = useAppLock(accountId)
+  return lock.locked ? <LockedApp appLock={lock} onLogout={() => { void logout().then(onLogout, () => {}) }} /> : children(lock)
+}
 
 function App() {
   const theme = useTheme()
@@ -111,10 +120,14 @@ function App() {
 
   const departmentsRoute = route === '#/admin/departments' || window.location.pathname === '/admin/departments'
   if (departmentsRoute || route === '#/admin/users' || window.location.pathname === '/admin/users') {
-    if (session.account?.role === 'admin') return departmentsRoute ? <Suspense fallback={<main className="session-status" role="status">Đang tải phòng ban…</main>}>
-      <DepartmentsPage {...theme} refreshSession={refreshSession} />
-    </Suspense>
-      : <AdminPage {...theme} account={session.account} refreshSession={refreshSession} />
+    if (session.account?.role === 'admin') {
+      const account = session.account
+      return <ProtectedView key={account.id} accountId={account.id} onLogout={onLogout}>
+        {() => departmentsRoute ? <Suspense fallback={<main className="session-status" role="status">Đang tải phòng ban…</main>}>
+          <DepartmentsPage {...theme} refreshSession={refreshSession} />
+        </Suspense> : <AdminPage {...theme} account={account} refreshSession={refreshSession} />}
+      </ProtectedView>
+    }
     if (session.account) return <main className="session-status">
       <Brand />
       <p role="alert">Bạn không có quyền truy cập trang quản trị.</p>
@@ -122,9 +135,11 @@ function App() {
     </main>
   }
 
-  return session.account
-    ? <ChatLayout {...theme} account={session.account}
-        onLogout={onLogout} />
+  const account = session.account
+  return account
+    ? <ProtectedView key={account.id} accountId={account.id} onLogout={onLogout}>
+        {lock => <ChatLayout {...theme} account={account} appLock={lock} onLogout={onLogout} onProfileChange={refreshSession} />}
+      </ProtectedView>
     : <LoginPage {...theme} onLogin={account => setSession({ status: 'ready', account })} />
 }
 

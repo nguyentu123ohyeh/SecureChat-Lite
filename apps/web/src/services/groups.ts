@@ -56,8 +56,8 @@ export function createGroup(name: string, description: string, memberIds: string
   return groupRequest('groups', json('POST', { name, description: description || null, member_ids: memberIds }))
 }
 
-export function updateGroup(id: string, name: string, description: string) {
-  return groupRequest(`groups/${id}`, json('PATCH', { name, description: description || null }))
+export function updateGroup(id: string, name: string, description: string, removeAvatar = false) {
+  return groupRequest(`groups/${id}`, json('PATCH', { name, description: description || null, ...(removeAvatar ? { avatar_url: null } : {}) }))
 }
 
 export async function uploadGroupAvatar(id: string, file: File) {

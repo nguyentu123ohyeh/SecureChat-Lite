@@ -6,7 +6,7 @@ import type { ChatEvent } from '../services/chat'
 import { changeGroupRole, getGroup, groupAvatarUrl, groupError, groupRoleLabel, leaveGroup, removeGroupMember } from '../services/groups'
 import type { GroupDetails, GroupMember, GroupRole } from '../services/groups'
 import type { Conversation } from '../types/chat'
-import { Avatar } from './Avatar'
+import { Avatar, avatarImage } from './Avatar'
 import { GroupDialog } from './GroupDialog'
 import { GroupEditor } from './GroupEditor'
 
@@ -41,11 +41,13 @@ export function GroupInfoPanel({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [preview, setPreview] = useState(false)
+  const image = group ? avatarImage(groupAvatarUrl(group)) : undefined
   const canManageMembers = group?.my_role === 'owner' || group?.my_role === 'admin'
 
   useEffect(() => subscribe(event => {
     if (event.type === 'conversations.invalidated'
-      || ('conversation_id' in event && event.conversation_id === id && event.type.startsWith('group.'))) {
+      || ('conversation_id' in event && event.conversation_id === id && (event.type.startsWith('group.') || event.type === 'profile.updated'))) {
       setRevision(value => value + 1)
     }
   }), [subscribe, id])
@@ -121,7 +123,9 @@ export function GroupInfoPanel({
         {!group && !error && <p className="muted" role="status">Đang tải thông tin nhóm…</p>}
         {group && <>
           <div className="chat-info-profile">
-            <Avatar name={group.name} src={groupAvatarUrl(group)} group />
+            {image ? <button className="group-avatar-button" type="button" aria-label="Xem ảnh nhóm"
+              onClick={() => setPreview(true)}><Avatar name={group.name} src={image} group /></button>
+              : <Avatar name={group.name} group />}
             <div>
               <strong>{group.name}</strong>
               {group.description && <p className="group-description">{group.description}</p>}
@@ -138,7 +142,7 @@ export function GroupInfoPanel({
           </div>
           <ul className="group-roster">
             {group.members.map(member => <li key={member.user.id}>
-              <Avatar name={member.user.display_name} />
+              <Avatar name={member.user.display_name} src={member.user.avatar_url ?? undefined} />
               <div className="group-member-name">
                 <strong>{member.user.display_name}{member.user.id === accountId && ' · Bạn'}</strong>
                 <span>{groupRoleLabel[member.role]}</span>
@@ -172,6 +176,9 @@ export function GroupInfoPanel({
           setEditor(null)
           onChange()
         }} />}
+      {preview && image && <GroupDialog title="Ảnh đại diện nhóm" pending={false} onClose={() => setPreview(false)}>
+        <img className="group-avatar-preview" src={image} alt={group?.name ?? 'Ảnh đại diện nhóm'} />
+      </GroupDialog>}
       {action && <GroupDialog title={actionTitle} pending={pending} onClose={() => setAction(null)}>
         <p className="dialog-description">
           {action.kind === 'leave' ? `Bạn sẽ mất quyền truy cập hội thoại ${conversation.name}.`

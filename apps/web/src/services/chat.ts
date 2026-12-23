@@ -7,6 +7,7 @@ export interface Person {
   id: string
   username: string
   display_name: string
+  avatar_url?: string | null
 }
 
 export interface ServerMessage {
@@ -47,18 +48,20 @@ type GroupEvent = 'group.created' | 'group.updated' | 'group.member_added'
   | 'group.member_removed' | 'group.member_left' | 'group.member_role_updated'
 
 export type ChatEvent =
+  | { type: 'profile.updated'; conversation_id: string; profile: Pick<Person, 'id' | 'display_name' | 'avatar_url'> }
   | { type: 'message.new' | 'message.updated'; conversation_id: string; message: ServerMessage }
   | { type: 'message.changed'; conversation_id: string; message_id: string }
   | { type: 'conversation.updated' | 'pins.changed' | 'pin.notification' | 'preferences.changed' | 'presence.changed' | 'receipts.changed'; conversation_id: string }
   | { type: 'typing.start' | 'typing.stop'; conversation_id: string; user_id: string; display_name?: string }
   | { type: GroupEvent; conversation_id: string }
   | { type: 'conversations.invalidated' }
+  | { type: 'login.notice' }
 
 export function toMessage(message: ServerMessage): ChatMessage {
   return {
     id: message.id, conversationId: message.conversation_id, text: message.content,
     sentAt: message.created_at, attachments: message.attachments ?? [],
-    sender: { id: message.sender.id, name: message.sender.display_name },
+    sender: { id: message.sender.id, name: message.sender.display_name, avatarUrl: message.sender.avatar_url ?? undefined },
     editedAt: message.edited_at, forwarded: message.forwarded, hasReply: message.has_reply, recalled: message.recalled,
     system: message.system, mentionLabels: message.mention_labels, mentioned: message.mentioned,
     reply: message.reply ? { ...message.reply, sender: message.reply.sender.display_name } : undefined,
@@ -68,7 +71,7 @@ export function toMessage(message: ServerMessage): ChatMessage {
 function toConversation(conversation: ServerConversation): Conversation {
   const base: Conversation = conversation.type === 'group' ? groupConversation(conversation.group, conversation.membership_id) : {
     id: conversation.id, name: conversation.peer.display_name, kind: conversation.type,
-    username: conversation.peer.username, peerId: conversation.peer.id,
+    username: conversation.peer.username, peerId: conversation.peer.id, avatarUrl: conversation.peer.avatar_url ?? undefined,
   }
   const latest = conversation.last_message
   return {

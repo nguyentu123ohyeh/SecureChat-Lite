@@ -43,6 +43,12 @@
 .department-columns { display: grid; grid-template-columns: minmax(220px, .65fr) minmax(0, 1fr); align-items: start; gap: 16px; margin-block: 16px; }
 .organization-card { padding: 13px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .organization-card h2 { margin-top: 8px; font-size: 16px; }
+.session-device-list { display: grid; gap: 12px; padding: 0; margin: 0; list-style: none; }
+.session-device-list li { display: grid; gap: 4px; min-width: 0; border-bottom: 1px solid var(--border); padding-bottom: 10px; overflow-wrap: anywhere; }
+.profile-avatar-preview { display: block; width: min(192px, 100%); height: auto; border-radius: 10px; }
+.directory-department-avatar .avatar { width: 20px; height: 20px; font-size: 9px; }
+.recovery-codes { display: grid; padding-inline-start: 20px; }
+.organization-form code { overflow-wrap: anywhere; }
 @media (min-width: 681px) {
   .workspace .sidebar.folder-sidebar { grid-template-columns: 68px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
   .workspace .sidebar.folder-sidebar-compact { grid-template-columns: 44px minmax(0, 1fr); }

@@ -211,16 +211,22 @@
 .composer-context div { min-width: 0; }
 .composer-context p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .message-actions { display: grid; gap: 8px; padding: 10px 0; }
-.emoji-picker { position: relative; flex: none; }
+.emoji-picker { flex: none; }
 .emoji-picker-panel {
-  position: absolute; z-index: 10; inset-block-end: calc(100% + 9px); inset-inline-start: -36px;
-  width: min(280px, calc(100vw - 32px)); padding: 8px; border: 1px solid var(--border);
-  border-radius: 10px; background: var(--surface);
+  position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 6px;
+  width: min(328px, calc(100vw - 16px)); padding: 8px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface); box-shadow: var(--panel-shadow); overflow: auto;
+  overscroll-behavior: contain;
 }
-.emoji-picker-panel input { width: 100%; height: 32px; padding-inline: 6px; border: 1px solid var(--border); border-radius: 6px; }
-.emoji-picker-grid { display: grid; grid-template-columns: repeat(6, 1fr); max-height: 180px; overflow: auto; margin-top: 8px; }
+.emoji-picker-panel input { flex: none; min-width: 0; width: 100%; height: 36px; padding-inline: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--input-surface); color: var(--text-primary); }
+.emoji-picker-categories { display: flex; flex: none; gap: 4px; overflow: auto; padding: 2px; }
+.emoji-picker-categories button { flex: none; padding: 3px 6px; min-height: 30px; border: 0; border-radius: 6px; background: var(--input-surface); }
+.emoji-picker-categories [aria-pressed="true"] { color: var(--accent); background: var(--active); }
+.emoji-picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 38px), 1fr)); min-height: 0; max-height: 180px; overflow: auto; padding: 2px; }
 .emoji-picker-grid button { min-height: 34px; padding: 2px; border: 0; background: transparent; font-size: 1.18rem; }
 .emoji-picker-grid button:hover { background: var(--hover); }
+.emoji-picker-grid > p { grid-column: 1 / -1; }
+@media (max-width: 680px) { .emoji-picker-panel input { font-size: 16px; } }
 
 @media (701px <= width <= 1020px) {
   .chat-header .sidebar-toggle { display: grid; }

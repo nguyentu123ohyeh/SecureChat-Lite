@@ -57,6 +57,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; }
+.remember-session { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 button, input, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: default; }

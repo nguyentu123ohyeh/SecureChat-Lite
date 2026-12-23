@@ -19,11 +19,15 @@ function localImage(src: string | undefined) {
     if (/^\/api\/groups\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/avatar$/i.test(url.pathname)
       && [...url.searchParams.keys()].every(key => key === 'v')
       && url.searchParams.getAll('v').length <= 1) return url.pathname + url.search
+    if (/^\/api\/(?:profiles|organization\/departments)\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/avatar$/i.test(url.pathname)
+      && /^\?v=[0-9a-f]{32}$/.test(url.search)) return url.pathname + url.search
   } catch {
     return undefined
   }
   return undefined
 }
+
+export { localImage as avatarImage }
 
 export function Avatar({ name, src, group, saved }: Props) {
   const [unavailable, setUnavailable] = useState<string>()

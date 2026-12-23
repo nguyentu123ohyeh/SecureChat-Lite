@@ -208,6 +208,10 @@ class ChatHub:
         event = {"type": "conversations.invalidated"}
         await asyncio.gather(*(self._deliver(client, None, event) for client in sockets))
 
+    async def notify_login_request(self, user_id: UUID) -> None:
+        sockets = tuple(self.clients.get(user_id, ()))
+        await asyncio.gather(*(self._deliver(client, None, {'type': 'login.notice'}) for client in sockets))
+
     async def connect(self, socket: WebSocket) -> None:
         origins = socket.headers.getlist("origin")
         if len(origins) != 1 or origins[0] not in socket.app.state.settings.web_origins:
