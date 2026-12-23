@@ -494,7 +494,7 @@ export function ChatLayout({ account, onLogout, onProfileChange, appLock, theme,
               <div className="drawer-theme"><ThemeButton theme={theme} toggleTheme={toggleTheme} /></div>
               <button type="button" onClick={() => { closeAccountMenu(); setChangingPassword(true) }}>Đổi mật khẩu</button>
               <button type="button" onClick={() => { closeAccountMenu(); setDeviceSettings(true) }}>Thiết bị đăng nhập</button>
-              <button type="button" onClick={() => { closeAccountMenu(); setVerificationOpen(true); setLoginNotice(false) }}>Xác thực thiết bị mới</button>
+              <button type="button" onClick={() => { closeAccountMenu(); setVerificationOpen(true); setLoginNotice(false) }}>Xác thực thiết bị mới (Authenticator)</button>
               <button type="button" onClick={() => { closeAccountMenu(); setLockSettings(true) }}>Khóa ứng dụng</button>
               <button type="button" onClick={signOut} disabled={signingOut}><LogOut size={17} />{signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
               {error && <p className="form-error" role="alert">{error}</p>}
