@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
 const context = await browser.newContext()
 const page = await context.newPage()

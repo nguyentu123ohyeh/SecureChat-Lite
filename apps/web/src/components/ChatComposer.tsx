@@ -24,13 +24,16 @@ interface Props {
   onBlur?: () => void
   onSend?: () => void
   retrySend?: boolean
+  lockInput?: boolean
+  pendingRetry?: boolean
+  onRetry?: () => void
   mentionOptions?: { username: string; display_name: string }[]
 }
 
 export function ChatComposer({
   draft = '', sending, connected, typing, error, files = [], progress, notice,
   context, onCancelContext, onCancelUpload, offline, canSendEmpty,
-  onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend, mentionOptions,
+  onFiles, onRemoveFile, onChange, onBlur, onSend, retrySend, mentionOptions, lockInput, pendingRetry, onRetry,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -72,15 +75,15 @@ export function ChatComposer({
   const canSend = Boolean(draft.trim() || files.length || canSendEmpty)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!composing.current && !sending && canSend) onSend?.()
+    if (!composing.current && !sending && !pendingRetry && canSend) onSend?.()
   }
 
   return (
     <footer className="composer-area">
       {typing && <p className="composer-note" role="status">{typing} đang nhập…</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      {retrySend && !sending && canSend && <button type="button" className="secondary-button"
-        disabled={offline} onClick={onSend}>Gửi lại</button>}
+      {!sending && (pendingRetry || (retrySend && canSend)) && <button type="button" className="secondary-button"
+        disabled={offline} onClick={pendingRetry ? onRetry : onSend}>Gửi lại</button>}
       {sending && progress === undefined && <p className="composer-note" role="status">Đang gửi…</p>}
       {notice && <p className="composer-note" role="status">{notice}</p>}
       {!!files.length && <ul className="composer-files" aria-label="Tệp đang chuẩn bị gửi">
@@ -141,7 +144,7 @@ export function ChatComposer({
           pendingSelection.current = { text: next, caret: start + emoji.length }
           onChange?.(next)
         }} />
-        <textarea ref={input} rows={1} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending}
+        <textarea ref={input} rows={1} aria-label="Tin nhắn" placeholder="Nhập tin nhắn…" disabled={!onSend} readOnly={sending && lockInput}
           aria-autocomplete={mentionOptions ? 'list' : undefined} aria-controls={choices.length ? listId : undefined}
           aria-activedescendant={choices.length ? `${listId}-${selected}` : undefined}
           maxLength={4000} value={draft} onChange={event => {
@@ -177,7 +180,7 @@ export function ChatComposer({
           }} />
         </div>
         </div>
-        <button className="send-button" disabled={!onSend || sending || !canSend} aria-label="Gửi tin nhắn">
+        <button className="send-button" disabled={!onSend || sending || pendingRetry || !canSend} aria-label="Gửi tin nhắn">
           <Send size={17} aria-hidden="true" />
         </button>
       </form>

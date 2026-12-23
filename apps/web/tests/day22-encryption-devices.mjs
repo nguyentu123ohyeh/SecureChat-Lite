@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = fixture.browser === 'webkit'
   ? await webkit.launch({ headless: true })
   : await chromium.launch({ channel: fixture.browser, headless: true })
 const route = '/api/auth/encryption-devices'
 let phase = 'login'
+function checkpoint(value) {
+  phase = value
+  if (fixture.browser === 'webkit') console.log(`WebKit MLS fixture: ${phase}`)
+}
 
 async function activate(locator) {
-  if (fixture.browser !== 'webkit') { await locator.click(); return }
-  // The Windows WebKit harness can stall native events across headless contexts.
-  await locator.waitFor({ state: 'visible' })
-  await locator.evaluate(element => element.click())
+  await locator.click({ timeout: 12000 })
 }
 
 async function login(page, account) {
@@ -24,6 +25,7 @@ async function login(page, account) {
   await page.getByLabel('Tên đăng nhập').fill(account.username)
   await page.locator('#password').fill(account.password)
   await activate(page.getByRole('button', { name: 'Đăng nhập', exact: true }))
+  await page.getByRole('heading', { name: 'Hội thoại', exact: true }).waitFor({ timeout: 12000 })
 }
 
 async function options(page) {
@@ -47,7 +49,7 @@ async function options(page) {
 
 async function enroll(page, dialog) {
   await activate(dialog.getByRole('button', { name: 'Đăng ký thiết bị này' }))
-  await dialog.getByText('Đã đăng ký khóa công khai của thiết bị.', { exact: true }).waitFor()
+  await dialog.getByText('Đã đăng ký khóa công khai của thiết bị.', { exact: true }).waitFor({ timeout: 12000 })
 }
 
 const list = page => page.evaluate(async route => {
@@ -227,19 +229,19 @@ async function verifyGroup(alice, bob) {
 try {
   const alice = await browser.newPage()
   await login(alice, fixture.accounts[0])
-  phase = 'first device registration'
+  checkpoint('first device registration')
   await enroll(alice, await options(alice))
   const [first] = await list(alice)
   await alice.reload()
-  phase = 'reload device registration'
+  checkpoint('reload device registration')
   const aliceDialog = await options(alice)
   await aliceDialog.getByText('Thiết bị này', { exact: true }).waitFor()
   assert.deepEqual(await list(alice), [first])
   const bob = await browser.newPage()
   await login(bob, fixture.accounts[1])
-  phase = 'direct ciphertext relay'
+  checkpoint('direct ciphertext relay')
   if (fixture.relay) await verifyRelay(alice, bob)
-  phase = 'second device registration'
+  checkpoint('second device registration')
   const second = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
   await login(second, fixture.accounts[0])
   await enroll(second, await options(second))
@@ -249,9 +251,9 @@ try {
   assert.ok((await list(bob)).every(device => device.revoked_at !== null))
   assert.equal(await bob.evaluate(async url => (await fetch(url, { method: 'POST' })).status,
     route + '/' + first.id + '/revoke'), 404)
-  phase = 'group ciphertext relay'
+  checkpoint('group ciphertext relay')
   if (fixture.relay) await verifyGroup(alice, bob)
-  phase = 'device revocation'
+  checkpoint('device revocation')
   await second.reload()
   const secondDialog = await options(second)
   const firstRow = secondDialog.getByRole('listitem').filter({ hasText: first.signing_key.match(/.{1,8}/g).join(' ') })
@@ -263,8 +265,8 @@ try {
   await (await options(alice)).getByRole('button', { name: 'Đăng ký thiết bị này' }).waitFor()
   console.log(`PASS authenticated device enrollment, persistence, account isolation and revocation · ${fixture.browser}`)
 } catch (error) {
-  console.error(`FAIL ${phase} · ${fixture.browser}`)
-  throw error
+  console.error(`FAIL ${phase} · ${fixture.browser} (${error.name})`)
+  process.exitCode = 1
 } finally {
   await browser.close()
 }

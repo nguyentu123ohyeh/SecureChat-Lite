@@ -5,6 +5,7 @@ type Draft = { text: string; send?: { key: string; reply?: string } }
 type SealedDraft = { iv: number[]; data: number[]; scope?: string }
 
 const drafts = new Map<string, Draft>()
+const listeners = new Set<() => void>()
 const pendingComposers = new Set<string>()
 const prefix = 'securechat-draft:v2:'
 const legacyPrefix = 'securechat-draft:v1:'
@@ -58,6 +59,15 @@ export function getDraft(id: string) {
   return drafts.get(id)?.text ?? ''
 }
 
+export function subscribeDrafts(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+function notifyDrafts() {
+  for (const listener of listeners) listener()
+}
+
 export function draftReplyId(id: string) {
   return drafts.get(id)?.send?.reply
 }
@@ -80,6 +90,7 @@ export async function restoreDraft(id: string) {
     if (epoch === generation && !drafts.has(id) && localStorage.getItem(name) === saved &&
       (!legacy || !localStorage.getItem(prefix + id)) && typeof draft.text === 'string') {
       drafts.set(id, draft)
+      notifyDrafts()
       if (legacy) void persist(id, draft)
     }
     return getDraft(id)
@@ -87,8 +98,10 @@ export async function restoreDraft(id: string) {
 }
 
 export function rememberDraft(id: string, text: string) {
+  const hadDraft = drafts.has(id)
   if (text.trim()) drafts.set(id, { text, send: drafts.get(id)?.text === text ? drafts.get(id)?.send : undefined })
   else { drafts.delete(id); remove(id) }
+  if (hadDraft !== drafts.has(id)) notifyDrafts()
   void persist(id, drafts.get(id))
 }
 
@@ -98,12 +111,15 @@ export async function rememberSend(id: string, text: string, reply?: string) {
   const next = send || { key: crypto.randomUUID(), reply }
   const draft = { text, send: next }
   drafts.set(id, draft)
+  if (!previous) notifyDrafts()
   await persist(id, draft)
   return next.key
 }
 
 export function pruneDrafts(allowed: Set<string>) {
+  const size = drafts.size
   for (const id of drafts.keys()) if (!allowed.has(id)) drafts.delete(id)
+  if (size !== drafts.size) notifyDrafts()
   try {
     for (const name of Object.keys(localStorage)) {
       const version = name.startsWith(prefix) ? prefix : legacyPrefix

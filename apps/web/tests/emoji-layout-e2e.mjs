@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = fixture.browser === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: fixture.browser })
 const notes = []
 const errors = []

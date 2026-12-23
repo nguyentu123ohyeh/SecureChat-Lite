@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
 // The runner sends synthetic credentials through stdin. Keep them out of browser traces and logs.
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const isWebKit = fixture.browser === 'webkit'
 const launch = isWebKit ? { headless: true } : { channel: fixture.browser ?? 'chrome', headless: true }
 const browser = await (isWebKit ? webkit : chromium).launch(launch)
@@ -50,8 +51,8 @@ async function send(page, value) {
   await button(page, 'Gửi tin nhắn').click()
 }
 
-async function loseNextSendResponse(page) {
-  await page.evaluate(() => {
+async function loseNextSendResponse(page, held = false) {
+  await page.evaluate(held => {
     const original = window.fetch
     window.fetch = async (input, options) => {
       const url = new URL(input instanceof Request ? input.url : input, location.href)
@@ -61,9 +62,93 @@ async function loseNextSendResponse(page) {
       window.fetch = original
       const committed = await original(input, options)
       if (committed.status !== 201) return committed
+      if (held) await new Promise(resolve => { window.releaseSyntheticSend = resolve })
       throw new TypeError('Synthetic lost response after a successful commit')
     }
-  })
+  }, held)
+}
+
+async function verifyComposerDuringSend(a, b) {
+  stage = 'Phase 5 signed-out conversation deep link'
+  const guest = await browser.newContext()
+  try {
+    const page = await guest.newPage()
+    await page.goto(a.url())
+    await page.getByLabel('Tên đăng nhập').waitFor({ timeout })
+    assert.equal(await timeline(page).count(), 0)
+    assert.equal(await page.evaluate(async () => {
+      const id = new URL(location.href).searchParams.get('chat')
+      return (await fetch('/api/conversations/' + id + '/messages')).status
+    }), 401)
+  } finally { await guest.close() }
+
+  stage = 'Phase 5 live typing and expiration'
+  await editor(a).fill('Một bản nháp tổng hợp')
+  const typing = b.getByRole('status').filter({ hasText: 'đang nhập' })
+  await typing.waitFor({ timeout })
+  await typing.waitFor({ state: 'hidden', timeout: 5500 })
+  stage = 'Phase 5 simultaneous compose and retry after lost response'
+  const first = 'Tin đầu đã đến đúng một lần'
+  const next = 'Tin tiếp theo có dấu tiếng Việt'
+  await loseNextSendResponse(a, true)
+  await send(a, first)
+  await a.waitForFunction(() => typeof window.releaseSyntheticSend === 'function')
+  assert.equal(await editor(a).inputValue(), '')
+  await editor(a).pressSequentially('Tin tiep theo ')
+  await editor(a).fill(next)
+  assert.equal(await editor(a).inputValue(), next)
+  await a.evaluate(() => window.releaseSyntheticSend())
+  await button(a, 'Gửi lại').click()
+  await button(a, 'Gửi tin nhắn').waitFor({ timeout })
+  assert.equal(await editor(a).inputValue(), next)
+  await button(a, 'Gửi tin nhắn').click()
+  await see(b, next)
+  assert.equal(await timeline(b).getByText(first, { exact: true }).count(), 1)
+  assert.equal(await timeline(b).getByText(next, { exact: true }).count(), 1)
+
+  stage = 'Phase 5 draft label and restore'
+  const marker = a.getByRole('navigation', { name: 'Hội thoại' }).getByRole('button')
+    .filter({ hasText: fixture.accounts[1].label }).first().getByText('Bản nháp', { exact: true })
+  await marker.waitFor({ state: 'hidden', timeout })
+  await editor(a).fill('Bản nháp để kiểm tra nhãn')
+  await marker.waitFor({ timeout })
+  await a.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('securechat-draft:v2:')))
+  await a.reload()
+  await marker.waitFor({ timeout })
+  await a.waitForFunction(() => document.querySelector('textarea[aria-label="Tin nhắn"]')?.value === 'Bản nháp để kiểm tra nhãn')
+  await editor(a).clear()
+  await marker.waitFor({ state: 'hidden', timeout })
+
+  stage = 'Phase 5 light and dark theme persistence'
+  for (const [label, value] of [
+    ['Chuyển sang giao diện sáng', 'light'], ['Chuyển sang giao diện tối', 'dark'],
+  ]) {
+    const toggle = a.locator('.theme-button[aria-label="' + label + '"]:visible').first()
+    if (await a.locator('html').getAttribute('data-theme') !== value) await toggle.click()
+    await a.reload()
+    await a.waitForFunction(theme => document.documentElement.dataset.theme === theme, value)
+    assert.equal(await a.evaluate(() => localStorage.getItem('securechat-theme')), value)
+  }
+
+  stage = 'Phase 5 group all mention visibility and delivery'
+  await openConversation(a, fixture.group)
+  await button(b, 'Quay lại hội thoại').click()
+  await openConversation(b, fixture.group)
+  await editor(b).fill('@all')
+  assert.equal(await b.getByRole('option').filter({ hasText: '@all' }).count(), 0)
+  await send(b, '@all thử với quyền Member')
+  await b.getByRole('alert').filter({ hasText: 'Tin nhắn bị từ chối' }).waitFor({ timeout })
+  await send(b, 'Tin nhóm hợp lệ sau khi bị từ chối')
+  await see(a, 'Tin nhóm hợp lệ sau khi bị từ chối')
+  await editor(a).fill('@all')
+  await a.getByRole('option').filter({ hasText: '@all' }).click()
+  await editor(a).pressSequentially('Phase 5 UAT')
+  await button(a, 'Gửi tin nhắn').click()
+  await see(b, 'Phase 5 UAT')
+  await openConversation(a, fixture.accounts[1].label)
+  await button(b, 'Quay lại hội thoại').click()
+  await openConversation(b, fixture.accounts[0].label)
+  console.log('PASS Phase 5 deep link authentication, typing expiry, encrypted draft label, background send retry, themes and group all mention.')
 }
 
 async function verifyRestart(restore) {
@@ -134,6 +219,7 @@ async function runRegression(a, b, desktop, mobile) {
   await b.getByRole('alert').filter({ hasText: 'không có quyền' }).waitFor({ timeout })
   await b.goto(fixture.url)
   await Promise.all([openConversation(a, fixture.accounts[1].label), openConversation(b, fixture.accounts[0].label)])
+  await verifyComposerDuringSend(a, b)
   if (fixture.day14) {
     stage = 'Day 14 responsive layout and conversation deep link'
     const separator = a.getByRole('separator')

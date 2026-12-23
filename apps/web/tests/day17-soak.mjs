@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
 const cycles = 30
 const duration = 60 * 60 * 1000

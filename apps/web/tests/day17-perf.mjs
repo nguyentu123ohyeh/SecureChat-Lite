@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { chromium } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = await chromium.launch({ channel: fixture.browser, headless: true })
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
 await page.addInitScript(() => {

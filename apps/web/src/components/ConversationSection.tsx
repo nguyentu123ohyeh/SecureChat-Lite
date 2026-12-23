@@ -1,11 +1,13 @@
 import { BellOff, Pin } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { isMuted, type ConversationPreference } from '../services/chat'
+import { getDraft, restoreDraft, subscribeDrafts } from '../services/drafts'
 import type { Conversation } from '../types/chat'
 import { Avatar } from './Avatar'
 import { MessageTime } from './MessageTime'
 
 interface Props {
+  accountId: string
   conversations: readonly Conversation[]
   preferences: Record<string, ConversationPreference>
   selectedId?: string
@@ -17,7 +19,16 @@ interface Props {
 
 export type ConversationAnchor = { x: number; y: number; element: HTMLButtonElement; ignoreClickUntil?: number }
 
-export function ConversationSection({ conversations, preferences, selectedId, savedId, onSelect, onMenu, selection }: Props) {
+function ConversationPreview({ conversation, accountId }: { conversation: Conversation; accountId: string }) {
+  const key = `${accountId}:${conversation.membershipId ?? conversation.id}`
+  const hasDraft = useSyncExternalStore(subscribeDrafts, () => Boolean(getDraft(key).trim()))
+  useEffect(() => { void restoreDraft(key) }, [key])
+  return <span className="conversation-preview">{hasDraft
+    ? <strong>Bản nháp</strong>
+    : <span>{conversation.lastMessage?.text || 'Bắt đầu cuộc trò chuyện'}</span>}</span>
+}
+
+export function ConversationSection({ accountId, conversations, preferences, selectedId, savedId, onSelect, onMenu, selection }: Props) {
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null)
   const held = useRef(0)
   function cancelHold() {
@@ -72,7 +83,7 @@ export function ConversationSection({ conversations, preferences, selectedId, sa
             saved={conversation.id === savedId} />
           <span className="conversation-content">
             <span className="conversation-title"><strong>{conversation.name}</strong></span>
-            <span className="conversation-preview"><span>{conversation.lastMessage?.text || 'Bắt đầu cuộc trò chuyện'}</span></span>
+            <ConversationPreview conversation={conversation} accountId={accountId} />
           </span>
           <span className="conversation-status">
             {selection && <span className="conversation-check" aria-hidden="true">{selection.has(conversation.id) ? '✓' : ''}</span>}

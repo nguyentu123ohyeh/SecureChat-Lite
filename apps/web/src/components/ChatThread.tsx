@@ -69,6 +69,7 @@ export function ChatThread({
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [draft, setDraft] = useState(() => getDraft(draftKey))
   const draftChanged = useRef(false)
+  const draftRevision = useRef(0)
   const recoveredReply = useRef<string>(undefined)
   useEffect(() => {
     let open = true
@@ -115,6 +116,8 @@ export function ChatThread({
   const savedDraft = useRef('')
   const [typists, setTypists] = useState<Record<string, string | undefined>>({})
   const outgoing = useRef<{ text: string; files: File[]; key: string; reply?: string }>(null)
+  const pendingText = useRef<{ text: string; original: string; revision: number; key: string; reply?: string }>(null)
+  const inFlight = useRef(false)
   const uploadRequest = useRef<AbortController>(null)
   const olderRequest = useRef<AbortController>(null)
   const lastRead = useRef<string>(null)
@@ -323,10 +326,11 @@ export function ChatThread({
 
   function changeDraft(value: string) {
     draftChanged.current = true
+    draftRevision.current++
     setDraft(value)
     if (!editing) rememberDraft(draftKey, value)
     setNotice('')
-    if (retrySend) { setRetrySend(false); setSendError('') }
+    if (retrySend && !pendingText.current) { setRetrySend(false); setSendError('') }
     if (!value.trim()) {
       stopTyping()
       return
@@ -362,9 +366,11 @@ export function ChatThread({
     setFiles(current => [...current, ...selected])
   }
 
-  async function send() {
-    const text = draft.trim()
-    if ((!text && !(editing ? editing.attachments.some(file => !file.deleted_at) : files.length)) || sending) return
+  async function send(retrying = false) {
+    const retry = retrying ? pendingText.current : null
+    const text = retry?.text ?? draft.trim()
+    if (inFlight.current || (!retrying && pendingText.current)
+      || (!text && !(editing ? editing.attachments.some(file => !file.deleted_at) : files.length))) return
     if (offline) {
       setSendError('Mất kết nối. Bản nháp được giữ để bạn gửi lại.')
       setRetrySend(true)
@@ -372,6 +378,17 @@ export function ChatThread({
     }
     if (outgoing.current?.text !== text || outgoing.current.files !== files || outgoing.current.reply !== reply?.id) {
       outgoing.current = { text, files, key: crypto.randomUUID(), reply: reply?.id }
+    }
+    inFlight.current = true
+    const backgroundText = Boolean(retry) || (!editing && !files.length)
+    const submittedRevision = draftRevision.current
+    const replyId = retry ? retry.reply : reply?.id ?? recoveredReply.current
+    const wasVisibleDraft = !retry || (retry.revision === submittedRevision && draft === retry.original)
+    if (backgroundText && wasVisibleDraft) {
+      draftChanged.current = true
+      setDraft('')
+      recoveredReply.current = undefined
+      setReply(undefined)
     }
     setSending(true)
     setSendError('')
@@ -384,22 +401,28 @@ export function ChatThread({
       setProgress(0)
     }
     try {
-      const replyId = reply?.id ?? recoveredReply.current
-      const key = !editing && !files.length
+      const key = retry?.key ?? (backgroundText
         ? await rememberSend(draftKey, draft, replyId)
-        : outgoing.current!.key
-      const message = editing ? await editMessage(id, editing.id, text) : files.length
+        : outgoing.current!.key)
+      if (backgroundText && !retry) pendingText.current = { text, original: draft, revision: submittedRevision, key, reply: replyId }
+      const message = retry ? await sendMessage(id, text, key, replyId)
+        : editing ? await editMessage(id, editing.id, text) : files.length
         ? await uploadAttachments(id, files, text, key, setProgress, controller.signal, replyId)
         : await sendMessage(id, text, key, replyId)
       setHistory(current => ({ ...current, messages: mergeMessages(current.messages, [message]) }))
-      setDraft(editing ? savedDraft.current : '')
-      if (!editing) {
+      if (backgroundText) {
+        if (wasVisibleDraft && submittedRevision === draftRevision.current && getDraft(draftKey) === draft) rememberDraft(draftKey, '')
+        pendingText.current = null
+        setNotice('Đã gửi tin nhắn.')
+      } else if (!editing) {
+        setDraft('')
         recoveredReply.current = undefined
         if (getDraft(draftKey) === draft) rememberDraft(draftKey, '')
         setFiles([])
         setReply(undefined)
         setNotice(files.length ? 'Đã gửi tệp.' : 'Đã gửi tin nhắn.')
       } else {
+        setDraft(savedDraft.current)
         setNotice('Đã lưu chỉnh sửa.')
       }
       setEditing(undefined)
@@ -408,13 +431,22 @@ export function ChatThread({
     } catch (error) {
       if (controller.signal.aborted) setNotice('Đã hủy tải lên. Có thể gửi lại tệp đã chọn.')
       else if (!handleAuthError(error)) {
-        setRetrySend(true)
+        const rejected = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408
+        if (rejected) pendingText.current = null
+        if (backgroundText && wasVisibleDraft && submittedRevision === draftRevision.current) {
+          setDraft(draft)
+          recoveredReply.current = replyId
+          setReply(reply)
+        }
+        setRetrySend(!rejected || error.status === 429)
         setSendError(error instanceof ApiError && error.status === 429 && error.detail !== 'Too many active uploads'
           ? 'Bạn gửi tin quá nhanh. Vui lòng chờ rồi thử lại.'
           : files.length ? attachmentError(error, 'Chưa xác nhận được tệp. Vui lòng thử gửi lại.')
-            : 'Chưa xác nhận được tin nhắn. Vui lòng thử gửi lại.')
+            : rejected ? 'Tin nhắn bị từ chối. Hãy kiểm tra nội dung và quyền gửi.'
+              : 'Chưa xác nhận được tin nhắn. Vui lòng thử gửi lại.')
       }
     } finally {
+      inFlight.current = false
       setSending(false)
       setProgress(undefined)
       if (uploadRequest.current === controller) uploadRequest.current = null
@@ -436,7 +468,7 @@ export function ChatThread({
       } catch { setNotice('Không thể sao chép tin nhắn.') }
       return
     }
-    if (sending) return
+    if (sending || (pendingText.current && (kind === 'reply' || kind === 'edit'))) return
     setSendError('')
     setRetrySend(false)
     if (kind === 'reply') { clearContext(); setReply(message); return }
@@ -591,16 +623,18 @@ export function ChatThread({
         mentionOptions={group && [...(group.my_role === 'member' ? [] : [{ username: 'all', display_name: 'Tất cả thành viên' }]),
           ...group.members.filter(member => member.user.id !== accountId && member.user.username !== 'all').map(member => member.user)]}
         typing={Object.values(typists).map(name => name ?? conversation.name).join(', ')}
-        sending={sending} retrySend={retrySend} error={sendError} progress={progress} notice={notice} files={editing ? [] : files}
+        sending={sending} lockInput={Boolean(editing || files.length)} retrySend={retrySend}
+        pendingRetry={Boolean(pendingText.current)} onRetry={() => { void send(true) }}
+        error={sendError} progress={progress} notice={notice} files={editing ? [] : files}
         context={editing ? { title: 'Chỉnh sửa tin nhắn', text: editing.text } : reply
           ? { title: `Trả lời ${reply.sender.name}`, text: reply.text || 'Tệp đính kèm' } : undefined}
         onCancelContext={clearContext} onCancelUpload={() => uploadRequest.current?.abort()}
         canSendEmpty={editing?.attachments.some(file => !file.deleted_at)}
-        onFiles={editing ? undefined : selectFiles} onRemoveFile={index => {
+        onFiles={editing || pendingText.current ? undefined : selectFiles} onRemoveFile={index => {
           setFiles(current => current.filter((_, position) => index !== position))
           setSendError('')
           setRetrySend(false)
-        }} onChange={changeDraft} onBlur={stopTyping} onSend={send} />
+        }} onChange={changeDraft} onBlur={stopTyping} onSend={() => { void send() }} />
       {forwarding && <ForwardDialog source={id} messages={forwarding} handleAuthError={handleAuthError}
         onClose={() => setForwarding(undefined)} onDone={() => {
           setForwarding(undefined); setSelected(new Set()); setNotice('Đã chuyển tiếp tin nhắn.'); onRefresh()

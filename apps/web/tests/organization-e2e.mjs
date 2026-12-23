@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
+import { readFixture } from './fixture-input.mjs'
 
-const fixture = JSON.parse(readFileSync(0, 'utf8'))
+const fixture = readFixture()
 const browser = fixture.browser === 'webkit' ? await webkit.launch() : await chromium.launch({ channel: fixture.browser })
 const context = () => browser.newContext({ viewport: { width: 1366, height: 768 }, serviceWorkers: 'block' })
 const admin = await (await context()).newPage()

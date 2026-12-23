@@ -60,7 +60,7 @@ def run(browser: str, dist: Path, day14: bool = False, day15: bool = False, day1
         day17: bool = False, soak: bool = False, benchmark: bool = False, upgrade_from: Path | None = None,
         day18: bool = False, timeline_priority: bool = False, device_drafts: bool = False,
         encryption_devices: bool = False, mls_browser_dist: Path | None = None,
-        organization: bool = False, emoji_layout: bool = False) -> int:
+        organization: bool = False, emoji_layout: bool = False, evidence_dir: Path | None = None) -> int:
     python = ROOT / ('.venv/Scripts/python.exe' if os.name == 'nt' else '.venv/bin/python')
     directory = ROOT / '.verification' / f'day13-e2e-{uuid4().hex[:10]}'
     directory.mkdir(parents=True)
@@ -196,17 +196,17 @@ with Session(build_engine(settings)) as db:
                 image.save(pdf, 'PDF')
                 image.save(avatar, 'PNG')
                 fixture.update(day16=True, pdf=str(pdf), avatar=str(avatar),
-                               screenshots=str(ROOT / '.verification' / 'day16' / 'screenshots'))
+                               screenshots=str(evidence_dir or ROOT / '.verification' / 'day16' / 'screenshots'))
             if soak or benchmark or upgrade_from:
                 fixture['conversation'] = direct['id']
             if upgrade_from:
                 fixture.update(upgrade_directory=str(served), release=str(dist))
             if day17:
-                screenshots = ROOT / '.verification' / ('day18' if day18 else 'day17') / 'screenshots'
+                screenshots = evidence_dir or ROOT / '.verification' / ('day18' if day18 else 'day17') / 'screenshots'
                 screenshots.mkdir(parents=True, exist_ok=True)
                 fixture['screenshots'] = str(screenshots)
             if emoji_layout:
-                snapshots = ROOT / '.verification' / 'phase4' / 'layout'
+                snapshots = evidence_dir or ROOT / '.verification' / 'phase4' / 'layout'
                 snapshots.mkdir(parents=True, exist_ok=True)
                 fixture.update(emojiScreenshots=str(snapshots), recordOverflow=os.getenv('SECURECHAT_RECORD_EMOJI_OVERFLOW') == '1')
             test = ('tests/emoji-layout-e2e.mjs' if emoji_layout else
@@ -273,6 +273,7 @@ if __name__ == '__main__':
     parser.add_argument('--mls-browser-dist', type=Path)
     parser.add_argument('--organization', action='store_true')
     parser.add_argument('--emoji-layout', action='store_true')
+    parser.add_argument('--evidence-dir', type=Path, help='Save screenshots outside the historical evidence folders')
     options = parser.parse_args()
     raise SystemExit(run(options.browser, options.dist.resolve(), options.day14,
                          options.day15 or options.day16 or options.day17 or options.day18,
@@ -281,4 +282,5 @@ if __name__ == '__main__':
                          options.upgrade_from.resolve() if options.upgrade_from else None, options.day18,
                          options.timeline_priority, options.device_drafts, options.encryption_devices or bool(options.mls_browser_dist),
                          options.mls_browser_dist.resolve() if options.mls_browser_dist else None,
-                         options.organization, options.emoji_layout))
+                         options.organization, options.emoji_layout,
+                         options.evidence_dir.resolve() if options.evidence_dir else None))

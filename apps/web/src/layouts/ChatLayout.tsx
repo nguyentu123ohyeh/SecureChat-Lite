@@ -571,7 +571,7 @@ export function ChatLayout({ account, onLogout, onProfileChange, appLock, theme,
             : search && !visible.length ? <p className="sidebar-empty search-empty">Không tìm thấy hội thoại.</p> : (
             <>
               {!!pinned.length && <h2 className="visually-hidden">Đã ghim</h2>}
-              <ConversationSection conversations={[...pinned, ...regular]} preferences={preferences}
+              <ConversationSection accountId={account.id} conversations={[...pinned, ...regular]} preferences={preferences}
                 selectedId={selected?.id} savedId={saved} onSelect={activateRow} selection={selection}
                 onMenu={(id, anchor) => { if (accountMenu.current) accountMenu.current.open = false; setRowMenu({ id, anchor }) }} />
               {!conversations.length && (
