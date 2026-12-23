@@ -213,7 +213,11 @@ PY
   runuser -u securechat-lite -- "$target/.venv/bin/python" -m pip check
   wheel="$target/apps/api/pyotp-2.9.0-py3-none-any.whl"
   test "$(sha256sum "$wheel" | cut -d ' ' -f 1)" = '81c2e5865b8ac55e825b0358e496e1d9387c811e85bb40e71a3b29b288963612'
-  "$target/.venv/bin/python" -m pip install --no-index --no-deps --disable-pip-version-check --target "$target/apps/api" "$wheel"
+  "$target/.venv/bin/python" -m pip install --no-index --no-deps --no-compile --disable-pip-version-check --target "$target/apps/api" "$wheel"
+  find "$target/apps/api/pyotp" "$target/apps/api/pyotp-2.9.0.dist-info" -type d -exec chmod 0755 {} +
+  find "$target/apps/api/pyotp" "$target/apps/api/pyotp-2.9.0.dist-info" -type f -exec chmod 0644 {} +
+  (cd "$target/apps/api" && runuser -u securechat-lite -- env PYTHONDONTWRITEBYTECODE=1 \
+    "$target/.venv/bin/python" -c 'from pyotp import TOTP, random_base32')
   for asset in "$old"/apps/web/dist/assets/*; do
     path="$target/apps/web/dist/assets/$(basename "$asset")"
     test -e "$path" || cp -a "$asset" "$path"
