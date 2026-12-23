@@ -8,7 +8,7 @@ import pytest
 
 from app import backup
 from app.core.config import Settings
-from app.db.cipher import open_sqlite
+from app.db.cipher import open_sqlite, require_ready_database
 from app.main import create_app
 from app import migrate_sqlcipher
 from test_attachments import pdf_bytes, sent_file, upload
@@ -79,10 +79,13 @@ def test_sqlcipher_migration_restart_and_backup(client, credentials, tmp_path):
 def test_sqlcipher_rejects_wrong_key_missing_key_and_plaintext(client, tmp_path):
     source = client.app.state.settings
     settings = cipher_configuration(tmp_path, source)
+    with pytest.raises(ValueError, match="requires SQLCipher"):
+        require_ready_database(source)
     with pytest.raises(ValueError, match="SQLCipher"):
         with TestClient(create_app(settings.model_copy(update={"sqlite_path": source.sqlite_path}))):
             pass
     migrate_sqlcipher.migrate(source.sqlite_path, settings.sqlite_path, settings)
+    require_ready_database(settings)
     settings.sqlite_key_file.write_bytes(secrets.token_bytes(32))
     with pytest.raises(ValueError, match="SQLCipher"):
         with TestClient(create_app(settings)):

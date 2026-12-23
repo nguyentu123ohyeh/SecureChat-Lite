@@ -1,9 +1,11 @@
 """Private database connections using the SQLCipher DB-API driver."""
 
+from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
 import stat
+import sys
 
 from app.core.config import Settings
 
@@ -75,3 +77,18 @@ def open_sqlite(path: Path, settings: Settings | None = None, *, mode: str = "ro
     except BaseException:
         connection.close()
         raise
+
+
+def require_ready_database(settings: Settings) -> None:
+    if settings.sqlite_encryption != "sqlcipher":
+        raise ValueError("This service requires SQLCipher")
+    with closing(open_sqlite(Path(settings.database_endpoint.database), settings)):
+        pass
+
+
+if __name__ == "__main__":
+    try:
+        require_ready_database(Settings())
+    except (OSError, ValueError):
+        print("SQLCipher startup blocked. Verify mode, database and private credential.", file=sys.stderr)
+        raise SystemExit(1) from None

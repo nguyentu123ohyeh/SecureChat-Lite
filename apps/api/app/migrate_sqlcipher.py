@@ -69,6 +69,12 @@ def migrate(source: Path, destination: Path, settings: Settings):
         with staged.open("r+b") as stream:
             os.fsync(stream.fileno())
         os.link(staged, destination)
+        if os.name == "posix":
+            parent = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(parent)
+            finally:
+                os.close(parent)
 
 
 def main():
