@@ -5,6 +5,24 @@ let identity
 let group
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
+const maxFileBytes = 25 * 1024 * 1024
+const fileLabel = encoder.encode('securechat:mls-file:v1')
+const fileEnvelopeTag = 0xff
+
+function fileBytes(bytes, maximum) {
+  if (!(bytes instanceof Uint8Array) || !bytes.byteLength || bytes.byteLength > maximum) {
+    throw new Error('Invalid file length')
+  }
+  return bytes
+}
+
+function decodeBytes(value, length) {
+  if (!Array.isArray(value) || value.length !== length
+    || !value.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+    throw new Error('Invalid file envelope')
+  }
+  return Uint8Array.from(value)
+}
 
 function verifyMember(member) {
   return KeyPackage.from_verified_device(member.keyPackage, member.name, member.signingKey)
@@ -53,7 +71,52 @@ const operations = {
     return group.create_message(provider, identity, encoder.encode(message))
   },
   decrypt(packet) {
-    return decoder.decode(group.process_message(provider, packet))
+    const plaintext = group.process_message(provider, packet)
+    try { return decoder.decode(plaintext) } finally { plaintext.fill(0) }
+  },
+  async sealFile(bytes) {
+    const file = fileBytes(bytes, maxFileBytes)
+    const key = crypto.getRandomValues(new Uint8Array(32))
+    const nonce = crypto.getRandomValues(new Uint8Array(12))
+    try {
+      const cipher = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])
+      const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: fileLabel }, cipher, file)
+      const fields = encoder.encode(JSON.stringify({
+        version: 1, key: Array.from(key), nonce: Array.from(nonce), bytes: file.byteLength,
+      }))
+      const envelope = new Uint8Array(fields.length + 1)
+      envelope[0] = fileEnvelopeTag
+      envelope.set(fields, 1)
+      fields.fill(0)
+      try {
+        return { envelope: group.create_message(provider, identity, envelope), ciphertext: new Uint8Array(ciphertext) }
+      } finally {
+        envelope.fill(0)
+      }
+    } finally {
+      key.fill(0)
+    }
+  },
+  async openFile({ envelope, ciphertext }) {
+    const file = fileBytes(ciphertext, maxFileBytes + 16)
+    const plaintext = group.process_message(provider, envelope)
+    let fields
+    try {
+      if (plaintext[0] !== fileEnvelopeTag) throw new Error('Invalid file envelope')
+      fields = JSON.parse(decoder.decode(plaintext.subarray(1)))
+    } finally { plaintext.fill(0) }
+    if (fields?.version !== 1 || file.byteLength <= 16 || fields.bytes !== file.byteLength - 16) {
+      throw new Error('Invalid file envelope')
+    }
+    const nonce = decodeBytes(fields.nonce, 12)
+    const key = decodeBytes(fields.key, 32)
+    fields.key.fill(0)
+    try {
+      const cipher = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt'])
+      return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: fileLabel }, cipher, file))
+    } finally {
+      key.fill(0)
+    }
   },
 }
 

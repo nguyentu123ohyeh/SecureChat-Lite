@@ -12,7 +12,12 @@ async function localDevices<T>(mode: IDBTransactionMode,
     query.onupgradeneeded = () => { query.result.createObjectStore(storeName) }
     query.onsuccess = () => resolve(query.result)
     query.onerror = () => reject(query.error)
+    query.onblocked = () => {
+      query.onsuccess = () => query.result.close()
+      reject(new Error('Encryption device storage is blocked'))
+    }
   })
+  database.onversionchange = () => database.close()
   try {
     return await new Promise<T>((resolve, reject) => {
       const transaction = database.transaction(storeName, mode)
@@ -41,7 +46,8 @@ export async function listEncryptionDevices(signal?: AbortSignal) {
 }
 
 export async function enrollEncryptionDevice(account: string) {
-  const candidate: DeviceIdentity = {
+  const existing = await localEncryptionDevice(account)
+  const candidate: DeviceIdentity = existing ?? {
     id: crypto.randomUUID(),
     signingKey: await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']) as CryptoKeyPair,
   }
@@ -53,6 +59,9 @@ export async function enrollEncryptionDevice(account: string) {
       finish(existing.result ?? candidate)
     }
   })
+  if (local.signingKey.privateKey.extractable || local.signingKey.privateKey.algorithm.name !== 'Ed25519') {
+    throw new Error('Stored encryption device key is invalid')
+  }
   const scopeResponse = await request('auth/encryption-devices/scope', { cache: 'no-store' })
   const { scope } = await scopeResponse.json() as { scope: string }
   if (!/^[0-9a-f]{64}$/.test(scope)) throw new Error('Invalid device enrollment scope')

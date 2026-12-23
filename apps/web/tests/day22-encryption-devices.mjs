@@ -7,6 +7,8 @@ const browser = fixture.browser === 'webkit'
   ? await webkit.launch({ headless: true })
   : await chromium.launch({ channel: fixture.browser, headless: true })
 const route = '/api/auth/encryption-devices'
+const mobile = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+const newPage = () => browser.newPage(fixture.browser === 'webkit' ? mobile : undefined)
 let phase = 'login'
 function checkpoint(value) {
   phase = value
@@ -29,39 +31,19 @@ async function login(page, account) {
 }
 
 async function options(page) {
-  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: opening options')
-  if (fixture.browser !== 'webkit') await page.bringToFront()
+  // After reload the app renders its controls only after the session has been restored.
+  const opener = page.locator('button[aria-label="Ứng dụng và thông báo"]:visible')
+  await opener.waitFor({ timeout: 12000 })
   if (fixture.browser === 'webkit') {
-    // Open the panel without relying on WebKit's Windows headless pointer dispatch.
-    const invoked = await page.evaluate(() => {
-      const opener = [...document.querySelectorAll('button[aria-label="Ứng dụng và thông báo"]')]
-        .find(item => item.getBoundingClientRect().width > 0)
-      opener?.click()
-      return Boolean(opener)
-    })
-    assert.equal(invoked, true)
+    // Windows headless WebKit can stall native clicks in the settings control.
+    await opener.evaluate(button => button.click())
   } else {
-    await activate(page.getByRole('button', { name: 'Ứng dụng và thông báo', exact: true }))
+    await page.bringToFront()
+    await activate(opener)
   }
-  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: activated options')
-  const dialog = page.locator('dialog:has(.app-options)')
-  if (fixture.browser === 'webkit') {
-    await page.waitForFunction(() => document.querySelector('dialog[open] .app-options'), null, { timeout: 12000 })
-    console.log('WebKit MLS fixture: application options visible')
-  }
-  try {
-    await dialog.waitFor({ timeout: 10000 })
-  } catch (error) {
-    const debug = await page.evaluate(() => ({
-      options: document.querySelectorAll('.app-options').length,
-      modalOpen: Boolean(document.querySelector('dialog[open]')),
-      active: document.visibilityState,
-    }))
-    console.error('Device options state:', JSON.stringify(debug))
-    throw error
-  }
+  const dialog = page.locator('dialog[open]:has(.app-options)')
+  await dialog.waitFor({ timeout: 12000 })
   await activate(dialog.locator('summary').filter({ hasText: 'Thiết bị mã hóa' }))
-  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: expanded encryption devices')
   return dialog
 }
 
@@ -194,6 +176,26 @@ async function verifyRelay(alice, bob) {
   await assert.rejects(decrypt(bob, [damaged]), /OpenMLS operation failed/)
   const contents = await decrypt(bob, feed.data)
   assert.deepEqual(contents, ['Day22 synthetic ciphertext only 1', 'Day22 synthetic ciphertext only 2'])
+  const file = await alice.evaluate(async () => {
+    const bytes = new TextEncoder().encode('Phase52 synthetic sealed file')
+    const packets = []
+    for (let index = 0; index < 3; index++) {
+      const packet = await window.mlsCall('sealFile', bytes)
+      packets.push({ envelope: Array.from(packet.envelope), ciphertext: Array.from(packet.ciphertext) })
+    }
+    return packets
+  })
+  assert.notDeepEqual(file[0].ciphertext, file[1].ciphertext)
+  assert.equal(Buffer.from(file[0].ciphertext).includes('Phase52 synthetic sealed file'), false)
+  const receiveFile = packet => bob.evaluate(({ envelope, ciphertext }) => window.mlsCall('openFile', {
+    envelope: Uint8Array.from(envelope), ciphertext: Uint8Array.from(ciphertext),
+  }).then(bytes => new TextDecoder().decode(bytes)), packet)
+  assert.equal(await receiveFile(file[0]), 'Phase52 synthetic sealed file')
+  file[1].ciphertext[file[1].ciphertext.length - 1] ^= 1
+  await assert.rejects(receiveFile(file[1]), /OpenMLS operation failed/)
+  await assert.rejects(bob.evaluate(envelope => window.mlsCall('decrypt', Uint8Array.from(envelope)), file[2].envelope),
+    /OpenMLS operation failed/)
+  console.log('PASS device-side file encryption, MLS envelope and rejection of corrupted synthetic file.')
   const [bobDevice] = await list(bob)
   assert.equal(await bob.evaluate(async url => (await fetch(url, { method: 'POST' })).status,
     route + '/' + bobDevice.id + '/revoke'), 204)
@@ -205,7 +207,7 @@ async function verifyGroup(alice, bob) {
   const { groupId, accountIds } = fixture.relay
   await bob.reload()
   await enroll(bob, await options(bob))
-  const charlie = await browser.newPage()
+  const charlie = await newPage()
   await login(charlie, fixture.accounts[2])
   await enroll(charlie, await options(charlie))
   const [, bobPublic, charliePublic] = await Promise.all([
@@ -247,7 +249,7 @@ async function verifyGroup(alice, bob) {
 }
 
 try {
-  const alice = await browser.newPage()
+  const alice = await newPage()
   await login(alice, fixture.accounts[0])
   checkpoint('first device registration')
   await enroll(alice, await options(alice))
@@ -257,7 +259,7 @@ try {
   const aliceDialog = await options(alice)
   await aliceDialog.getByText('Thiết bị này', { exact: true }).waitFor()
   assert.deepEqual(await list(alice), [first])
-  const bob = await browser.newPage()
+  const bob = await newPage()
   await login(bob, fixture.accounts[1])
   checkpoint('direct ciphertext relay')
   if (fixture.relay) await verifyRelay(alice, bob)
