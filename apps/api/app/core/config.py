@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -50,6 +51,8 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
         if self.sqlite_encryption == "sqlcipher":
+            if self.sqlite_key_file is None and (directory := os.environ.get("CREDENTIALS_DIRECTORY")):
+                self.sqlite_key_file = Path(directory) / "sqlite-key"
             endpoint = self.database_endpoint
             if (
                 endpoint.drivername not in ("sqlite", "sqlite+pysqlite")

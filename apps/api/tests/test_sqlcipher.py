@@ -11,7 +11,9 @@ from app.core.config import Settings
 from app.db.cipher import open_sqlite
 from app.main import create_app
 from app import migrate_sqlcipher
+from test_attachments import pdf_bytes, sent_file, upload
 from test_encryption import MARKER, build_history
+from test_groups import thread
 
 
 pytest.importorskip("sqlcipher3.dbapi2")
@@ -108,3 +110,45 @@ def test_failed_sqlcipher_verification_does_not_publish(client, tmp_path, monkey
     migrate_sqlcipher.migrate(source.sqlite_path, settings.sqlite_path, settings)
     with pytest.raises(ValueError, match="new destination"):
         migrate_sqlcipher.migrate(source.sqlite_path, settings.sqlite_path, settings)
+
+
+def test_restore_rollback_retains_post_cutover_writes(client, credentials, tmp_path):
+    source = client.app.state.settings
+    owner, reader, direct, group_path, first, _, _, _, _ = build_history(client, credentials)
+    group = thread(group_path)
+    department = owner.post("/api/admin/departments", json={"name": "Synthetic Phase 52"}).json()["id"]
+    membership = owner.client.put(f"/api/admin/departments/{department}/members/{reader.id}",
+                                  headers=owner.headers, json={"role": "member"})
+    association = owner.client.put(f"/api/admin/departments/{department}/groups/{group}", headers=owner.headers)
+    assert (membership.status_code, association.status_code) == (204, 204)
+    folder = owner.post("/api/folders", json={"name": "Synthetic rollback folder"}).json()["id"]
+    link = owner.client.put(f"/api/folders/{folder}/conversations/{direct}", headers=owner.headers)
+    assert link.status_code == 204
+    settings = cipher_configuration(tmp_path, source)
+    shutil.copytree(source.uploads_path, settings.uploads_path, ignore=shutil.ignore_patterns(".securechat*"))
+    migrate_sqlcipher.migrate(source.sqlite_path, settings.sqlite_path, settings)
+    new_text = "Synthetic write after SQLCipher cutover"
+    with TestClient(create_app(settings), base_url="http://127.0.0.1:8000") as app:
+        assert app.post("/api/auth/login", json=credentials).status_code == 200
+        message = app.post(f"/api/conversations/{direct}/messages", json={"content": new_text})
+        assert message.status_code == 201
+        content = pdf_bytes()
+        path, _ = sent_file(upload(app, direct, "phase52-rollback.pdf", content))
+        assert app.get(f"{path}/download").content == content
+    archive = tmp_path / "post-cutover-backup"
+    assert backup.create_backup(settings, archive)["attachments"] == 2
+    recovered = tmp_path / "rollback-target"
+    assert backup.restore_backup(archive, recovered, settings)["format"] == 2
+    rollback = settings.model_copy(update={"sqlite_path": recovered / backup.DATABASE, "uploads_path": recovered / "uploads"})
+    with closing(open_sqlite(rollback.sqlite_path, rollback)) as db:
+        backup.verify_database(db, encrypted=True)
+        assert db.execute("SELECT COUNT(*) FROM attachments").fetchone() == (2,)
+    with TestClient(create_app(rollback), base_url="http://127.0.0.1:8000") as app:
+        assert app.post("/api/auth/login", json=credentials).status_code == 200
+        catalog = app.get("/api/organization").json()
+        assert [(entry["id"], entry["conversation_ids"]) for entry in catalog["folders"]] == [(folder, [direct])]
+        assert app.get(f"/api/admin/departments/{department}").json()["groups"][0]["id"] == group
+        history = app.get(f"/api/conversations/{direct}/messages").json()["items"]
+        assert {entry["id"] for entry in history} >= {first["id"], message.json()["id"]}
+        assert any(entry["content"] == new_text for entry in history)
+        assert app.get(f"{path}/download").content == content

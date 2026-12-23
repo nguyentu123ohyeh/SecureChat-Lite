@@ -19,12 +19,29 @@ def cipher_driver():
 def read_sqlite_key(path: Path) -> bytes:
     with path.open("rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or (os.name != "nt" and info.st_mode & 0o077):
+        if not stat.S_ISREG(info.st_mode) or (os.name != "nt" and info.st_mode & 0o077
+                                             and not systemd_credential(path, info)):
             raise ValueError("SQLCipher key must be a private regular file")
         key = stream.read(33)
     if len(key) != 32:
         raise ValueError("SQLCipher requires a 32-byte key")
     return key
+
+
+def systemd_credential(path: Path, info: os.stat_result) -> bool:
+    directory = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not directory or path != Path(directory) / "sqlite-key":
+        return False
+    parent = path.parent.stat()
+    # systemd can grant the service access through an ACL on the read-only credential mount.
+    return (
+        info.st_uid == parent.st_uid == 0
+        and info.st_gid == parent.st_gid
+        and parent.st_gid in (0, os.getegid())
+        and stat.S_IMODE(info.st_mode) == 0o440
+        and stat.S_IMODE(parent.st_mode) == 0o550
+        and bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    )
 
 
 def apply_key(connection, key: bytes) -> None:
