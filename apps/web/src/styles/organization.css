@@ -69,6 +69,7 @@
 @media (max-width: 680px) {
   .directory-filter { scrollbar-width: none; }
   .directory-filter button { min-height: 36px; padding-inline: 11px; }
+  .directory-rows .conversation { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: pan-y; }
   .conversation-actions .conversation-new-window { display: none; }
   .conversation-selection button { min-height: 44px; }
   .conversation-actions .lucide { width: 20px; height: 20px; }
