@@ -7,12 +7,29 @@ const worker = readFileSync(new URL('../src/service-worker.js', import.meta.url)
 const conversation = '12345678-1234-1234-1234-123456789abc'
 const message = '12345678-1234-1234-1234-123456789abd'
 
-async function deliver(status, state = {}) {
+async function deliver(status, state = {}, privatePreviews = false) {
   const handlers = new Map()
   const notifications = []
   const badges = []
+  const indexedDB = privatePreviews === null ? undefined : {
+    open() {
+      const opening = { result: {
+        close() {},
+        transaction() {
+          const transaction = { objectStore: () => ({
+            get: key => ({ result: key === 'private-previews' && privatePreviews }),
+          }) }
+          queueMicrotask(() => transaction.oncomplete())
+          return transaction
+        },
+      } }
+      queueMicrotask(() => opening.onsuccess())
+      return opening
+    },
+  }
   runInNewContext(worker, {
     AbortSignal,
+    indexedDB,
     fetch: async (path, options) => {
       assert.equal(path, `/api/push/display/${conversation}/${message}?kind=message`)
       assert.equal(options.credentials, 'same-origin')
@@ -46,6 +63,12 @@ const read = await deliver(200, { count: 0, sender: 'Fixture sender', content: '
 assert.equal(read.notifications[0].title, 'Fixture sender')
 assert.equal(read.notifications[0].notification.body, 'Synthetic detail')
 assert.deepEqual(read.badges, [0])
+for (const policy of [true, null]) {
+  const locked = await deliver(200, { count: 2, sender: 'Fixture sender', content: 'Synthetic detail' }, policy)
+  assert.equal(locked.notifications[0].title, 'SecureChat Lite')
+  assert.equal(locked.notifications[0].notification.body, 'Bạn có tin nhắn mới.')
+  assert.deepEqual(locked.badges, [2])
+}
 assert.deepEqual(await deliver(404), { notifications: [], badges: [] })
 assert.deepEqual(await deliver(401), { notifications: [], badges: [0] })
 console.log('PASS Day 18 worker authorization, privacy and authoritative badge')
