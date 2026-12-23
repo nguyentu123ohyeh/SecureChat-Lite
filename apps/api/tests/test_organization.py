@@ -1,5 +1,6 @@
 import secrets
 import sqlite3
+from uuid import uuid4
 
 from alembic import command
 
@@ -89,6 +90,51 @@ def test_staging_schema_upgrade_preserves_existing_rows(migration):
     with sqlite3.connect(settings.sqlite_path) as db:
         assert db.execute('SELECT * FROM users').fetchall() == before
         assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
+        assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+
+
+def test_batch_folder_membership_is_atomic_private_and_idempotent(chat_admin):
+    owner = member(chat_admin, 'batch-owner', 'Folder owner')
+    peer = member(chat_admin, 'batch-peer', 'Folder peer')
+    direct = owner.post('/api/conversations/direct', json={'user_id': peer.id}).json()['id']
+    group = owner.post('/api/groups', json={'name': 'Fixture group', 'member_ids': [peer.id]}).json()['id']
+    missing = str(uuid4())
+    assert owner.post('/api/folders', json={'name': 'Invalid', 'conversation_ids': [direct, missing]}).status_code == 404
+    assert owner.get(CATALOG).json()['folders'] == []
+    with owner.socket() as socket:
+        created = owner.post('/api/folders', json={'name': 'Priority', 'icon': 'star', 'conversation_ids': [direct, direct]})
+        assert created.status_code == 201
+        folder = created.json()
+        assert folder['icon'] == 'star'
+        assert folder['conversation_ids'] == [direct]
+        assert socket.receive_json() == {'type': 'conversations.invalidated'}
+    path = f"/api/folders/{folder['id']}/memberships"
+    assert change(peer, 'PATCH', path, json={'add': [group]}).status_code == 404
+    assert change(owner, 'PATCH', path, json={'add': [group, missing], 'remove': [direct]}).status_code == 404
+    assert owner.get(CATALOG).json()['folders'][0]['conversation_ids'] == [direct]
+    assert change(owner, 'PATCH', path, json={'add': [group], 'remove': [group]}).status_code == 422
+    for _ in range(2):
+        assert change(owner, 'PATCH', path, json={'add': [group], 'remove': [direct]}).status_code == 204
+    assert owner.get(CATALOG).json()['folders'][0]['conversation_ids'] == [group]
+    assert owner.get(f'/api/conversations/{direct}/messages').status_code == 200
+
+
+def test_folder_icons_migrate_with_existing_links(migration):
+    config, settings = migration
+    command.upgrade(config, '0013_chat_organization')
+    engine = build_engine(settings)
+    try:
+        with Session(engine) as db:
+            assert bootstrap_admin(db, 'folder-migration', 'Migration fixture', secrets.token_urlsafe(24))
+    finally:
+        engine.dispose()
+    folder = uuid4().hex
+    with sqlite3.connect(settings.sqlite_path) as db:
+        db.execute("INSERT INTO personal_folders (id, user_id, name, position) SELECT ?, id, 'Existing', 4 FROM users", (folder,))
+        db.commit()
+    command.upgrade(config, 'head')
+    with sqlite3.connect(settings.sqlite_path) as db:
+        assert db.execute('SELECT id, name, position, icon FROM personal_folders').fetchone() == (folder, 'Existing', 4, 'folder')
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
 
 

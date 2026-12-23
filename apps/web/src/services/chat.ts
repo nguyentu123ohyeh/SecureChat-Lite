@@ -75,6 +75,7 @@ function toConversation(conversation: ServerConversation): Conversation {
     ...base, unreadCount: conversation.unread_count, lastReadAt: conversation.last_read_at,
     unreadMention: conversation.type === 'group' ? conversation.unread_mention_id : undefined,
     lastMessage: latest ? {
+      id: latest.id,
       sentAt: latest.created_at,
       text: latest.content || latest.attachments?.find(file => !file.deleted_at)?.original_filename || 'Tệp đã gỡ',
     } : undefined,

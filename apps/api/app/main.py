@@ -40,7 +40,7 @@ from app.services.storage import LocalStorageProvider
 from app.services.storage_lease import storage_identity, storage_lease
 from app.storage_audit import recover_pending
 
-SCHEMA_REVISION = '0013_chat_organization'
+SCHEMA_REVISION = '0014_personal_folder_icons'
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

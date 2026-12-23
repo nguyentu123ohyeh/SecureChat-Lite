@@ -43,9 +43,12 @@ export function GroupDialog({ title, pending, onClose, children, anchor }: Props
       dialog.style.top = `${top + Math.max(8, Math.min(anchor.y - top, height - dialog.offsetHeight - 8))}px`
     }
     place()
+    const observer = new ResizeObserver(place)
+    observer.observe(dialog)
     addEventListener('resize', place)
     window.visualViewport?.addEventListener('resize', place)
     return () => {
+      observer.disconnect()
       removeEventListener('resize', place)
       window.visualViewport?.removeEventListener('resize', place)
       dialog.style.removeProperty('left')
@@ -62,12 +65,14 @@ export function GroupDialog({ title, pending, onClose, children, anchor }: Props
       }}
       onKeyDown={event => {
         if (!anchor || !['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+        if ((event.target as HTMLElement).matches('input, select, textarea')) return
         const actions = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.message-actions button:not(:disabled)'))
         if (!actions.length) return
         event.preventDefault()
         const current = actions.findIndex(action => action === document.activeElement)
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? actions.length - 1
-          : (current + (event.key === 'ArrowUp' ? -1 : 1) + actions.length) % actions.length
+          : current < 0 ? (event.key === 'ArrowUp' ? actions.length - 1 : 0)
+            : (current + (event.key === 'ArrowUp' ? -1 : 1) + actions.length) % actions.length
         actions[next].focus({ preventScroll: true })
       }}
       onCancel={event => { event.preventDefault(); if (!pending) onClose() }}>

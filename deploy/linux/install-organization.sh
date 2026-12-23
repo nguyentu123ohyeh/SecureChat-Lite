@@ -13,13 +13,13 @@ target=$base/releases/organization-$revision
 fallback=$base/releases/organization-rollback-$revision
 root=/var/lib/securechat-lite
 config=/etc/securechat-lite/securechat.env
-expected_schema=0013_chat_organization
-old_schema=0011_notification_controls
-old_frontend=4d3db5ac1859ab0f3a1b1ad73e05896497e49368
-old_backend=6936e6e502be504868878d41ff76d2ba9721d466
+expected_schema=0014_personal_folder_icons
+old_schema=0013_chat_organization
+old_frontend=a6a363f03473de24e5ef3b6e8f9dd188bb478d67
+old_backend=76da20e56faa8c52d9c2aaa85eafd4a276d1d404
 old=$(readlink -f "$current")
 case "$old" in "$base"/releases/*) ;; *) exit 2 ;; esac
-test "$old" != "$target"
+if test "$phase" != rollback; then test "$old" != "$target"; fi
 test "$old" != "$fallback"
 
 check_release() {
@@ -52,17 +52,20 @@ from pathlib import Path
 db = sqlite3.connect(Path(sys.argv[1]).as_uri() + '?mode=ro', uri=True)
 db.execute('BEGIN')
 tables = ('users', 'sessions', 'conversations', 'conversation_members', 'group_info', 'messages', 'attachments',
-          'saved_conversations', 'conversation_preferences', 'notification_preferences', 'push_subscriptions')
+          'saved_conversations', 'conversation_preferences', 'notification_preferences', 'push_subscriptions',
+          'departments', 'department_members', 'department_groups', 'personal_folders', 'personal_folder_conversations')
 if db.execute('PRAGMA quick_check').fetchall() != [('ok',)] or db.execute('PRAGMA foreign_key_check').fetchone():
     raise SystemExit('SQLite integrity check failed')
 for table in tables:
     columns = db.execute(f'PRAGMA table_info({table})').fetchall()
     if not columns:
         raise SystemExit(f'Missing table: {table}')
-    ordered = ', '.join(map(str, range(1, len(columns) + 1)))
+    names = ('id', 'user_id', 'name', 'position') if table == 'personal_folders' else tuple(column[1] for column in columns)
+    projection = ', '.join(f'"{name}"' for name in names)
+    ordered = ', '.join(map(str, range(1, len(names) + 1)))
     hashed = hashlib.sha256()
     count = 0
-    for row in db.execute(f'SELECT * FROM {table} ORDER BY {ordered}'):
+    for row in db.execute(f'SELECT {projection} FROM {table} ORDER BY {ordered}'):
         hashed.update(json.dumps(row, default=lambda value: value.hex(), separators=(',', ':')).encode() + b'\n')
         count += 1
     print(table, count, hashed.hexdigest())
@@ -125,8 +128,20 @@ switch() {
   mv -Tf "$current.organization-$revision" "$current"
 }
 
-check_release "$old" "$old_backend" "$old_frontend"
+if test "$phase" != rollback; then check_release "$old" "$old_backend" "$old_frontend"; fi
 case "$phase" in
+rollback)
+  test "$old" = "$target"
+  check_release "$fallback" "$old_backend" "$old_frontend"
+  nginx -t
+  systemctl stop securechat-lite.service
+  if ! switch "$fallback" || ! systemctl start securechat-lite.service; then
+    if test "$(readlink -f "$current")" != "$target"; then switch "$target"; fi
+    systemctl start securechat-lite.service
+    exit 1
+  fi
+  printf 'Rollback active. Additive schema retained.\n'
+  ;;
 prepare)
   archive=${3:?release tar.gz}
   checksum=${4:?SHA-256}

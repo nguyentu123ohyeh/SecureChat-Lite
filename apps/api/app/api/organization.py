@@ -25,6 +25,23 @@ class FolderName(BaseModel):
     name: Name
 
 
+FolderIcon = Literal['folder', 'star', 'briefcase', 'people', 'bookmark']
+
+
+class FolderEdit(FolderName):
+    icon: FolderIcon | None = None
+
+
+class FolderCreate(FolderEdit):
+    conversation_ids: list[UUID] = Field(default_factory=list, max_length=500)
+
+
+class FolderMemberships(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    add: list[UUID] = Field(default_factory=list, max_length=500)
+    remove: list[UUID] = Field(default_factory=list, max_length=500)
+
+
 class DepartmentFields(FolderName):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ''
     archived: bool = False
@@ -46,6 +63,10 @@ def metadata(item):
 
 def department_metadata(item):
     return {**metadata(item), 'description': item.description, 'archived': item.archived}
+
+
+def folder_metadata(item, conversation_ids):
+    return {**metadata(item), 'icon': item.icon, 'conversation_ids': conversation_ids}
 
 
 def invalidate(request, tasks, user_ids):
@@ -101,7 +122,7 @@ def organization(db: Db, actor: ChatUser):
         folder_links[item].append(conversation)
     return {'departments': [{**department_metadata(item), 'role': role, 'conversation_ids': department_links[item.id]}
                             for item, role in departments],
-            'folders': [{**metadata(item), 'conversation_ids': folder_links[item.id]} for item in folders]}
+            'folders': [folder_metadata(item, folder_links[item.id]) for item in folders]}
 
 
 @router.get('/organization/departments/{department_id}/members')
@@ -121,14 +142,19 @@ def roster(db, department_id):
 
 
 @router.post('/folders', status_code=201)
-def create_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, fields: FolderName):
+def create_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, fields: FolderCreate):
     position, count = db.execute(select(func.max(PersonalFolder.position), func.count()).where(PersonalFolder.user_id == actor.id)).one()
     if count >= 100:
         raise HTTPException(409, 'Folder limit reached')
-    folder = PersonalFolder(name=fields.name, user_id=actor.id, position=0 if position is None else position + 1)
+    ids = list(dict.fromkeys(fields.conversation_ids))
+    for conversation in ids:
+        require_member(db, conversation, actor.id)
+    folder = PersonalFolder(name=fields.name, user_id=actor.id, icon=fields.icon or 'folder',
+                            position=0 if position is None else position + 1)
     db.add(folder)
     db.flush()
-    result = metadata(folder)
+    db.add_all(PersonalFolderConversation(folder_id=folder.id, conversation_id=item) for item in ids)
+    result = folder_metadata(folder, ids)
     db.commit()
     invalidate(request, tasks, [actor.id])
     return result
@@ -142,8 +168,11 @@ def order_folders(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatW
 
 
 @router.patch('/folders/{folder_id}', status_code=204)
-def rename_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, folder_id: UUID, fields: FolderName):
-    folder_or_404(db, folder_id, actor.id).name = fields.name
+def rename_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, folder_id: UUID, fields: FolderEdit):
+    folder = folder_or_404(db, folder_id, actor.id)
+    folder.name = fields.name
+    if fields.icon is not None:
+        folder.icon = fields.icon
     db.commit()
     invalidate(request, tasks, [actor.id])
 
@@ -159,13 +188,33 @@ def delete_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatW
 @router.delete('/folders/{folder_id}/conversations/{conversation_id}', status_code=204)
 def link_folder(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, folder_id: UUID, conversation_id: UUID):
     folder_or_404(db, folder_id, actor.id)
-    row = db.get(PersonalFolderConversation, (folder_id, conversation_id))
-    if request.method == 'PUT':
-        require_member(db, conversation_id, actor.id)
+    change_folder_links(db, actor.id, folder_id, {conversation_id} if request.method == 'PUT' else set(),
+                        {conversation_id} if request.method == 'DELETE' else set())
+    db.commit()
+    invalidate(request, tasks, [actor.id])
+
+
+def change_folder_links(db, actor_id, folder_id, add, remove):
+    for conversation_id in add:
+        require_member(db, conversation_id, actor_id)
+    for conversation_id in add:
+        row = db.get(PersonalFolderConversation, (folder_id, conversation_id))
         if row is None:
             db.add(PersonalFolderConversation(folder_id=folder_id, conversation_id=conversation_id))
-    elif row is not None:
-        db.delete(row)
+    for conversation_id in remove:
+        row = db.get(PersonalFolderConversation, (folder_id, conversation_id))
+        if row is not None:
+            db.delete(row)
+
+
+@router.patch('/folders/{folder_id}/memberships', status_code=204)
+def update_folder_links(request: Request, tasks: BackgroundTasks, db: Db, actor: ChatWriter, folder_id: UUID,
+                        fields: FolderMemberships):
+    folder_or_404(db, folder_id, actor.id)
+    add, remove = set(fields.add), set(fields.remove)
+    if add & remove:
+        raise HTTPException(422, 'A conversation cannot be both added and removed')
+    change_folder_links(db, actor.id, folder_id, add, remove)
     db.commit()
     invalidate(request, tasks, [actor.id])
 

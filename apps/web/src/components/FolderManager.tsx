@@ -1,14 +1,19 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import type { Conversation } from '../types/chat'
-import { createFolder, deleteFolder, linkFolder, orderFolders, renameFolder, type Folder } from '../services/organization'
+import { createFolder, deleteFolder, linkFolder, orderFolders, renameFolder, updateFolderMemberships, type Folder, type FolderIconName } from '../services/organization'
 import { GroupDialog } from './GroupDialog'
+import { FolderIcon, folderIconLabels } from './FolderIcon'
 
-export function FolderManager({ folders, conversations, onClose, onChange, onAuthError }: {
+export function FolderManager({ folders, conversations, unread, onClose, onChange, onAuthError }: {
   folders: Folder[]; conversations: Conversation[]; onClose: () => void; onChange: () => void; onAuthError: (error: unknown) => boolean
+  unread: ReadonlyMap<string, number>
 }) {
   const [editing, setEditing] = useState('')
   const [name, setName] = useState('')
+  const [icon, setIcon] = useState<FolderIconName>('folder')
+  const [changes, setChanges] = useState<Map<string, boolean> | null>(null)
+  const [onlyLinked, setOnlyLinked] = useState(false)
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -18,6 +23,9 @@ export function FolderManager({ folders, conversations, onClose, onChange, onAut
   function selectFolder(item?: Folder) {
     setEditing(item?.id ?? '')
     setName(item?.name ?? '')
+    setIcon(item?.icon ?? 'folder')
+    setChanges(null)
+    setOnlyLinked(false)
     setQuery('')
     setError('')
   }
@@ -36,8 +44,8 @@ export function FolderManager({ folders, conversations, onClose, onChange, onAut
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
-    void save(() => folder ? renameFolder(folder.id, name.trim()) : createFolder(name.trim()), () => {
-      if (!folder) setName('')
+    void save(() => folder ? renameFolder(folder.id, name.trim(), icon) : createFolder(name.trim(), icon), () => {
+      if (!folder) selectFolder()
     })
   }
 
@@ -57,7 +65,7 @@ export function FolderManager({ folders, conversations, onClose, onChange, onAut
       <ul className="organization-list">
         {folders.map((item, index) => <li key={item.id}>
           <button className="secondary-button organization-name" type="button" aria-pressed={item.id === editing}
-            disabled={pending} onClick={() => selectFolder(item)}>{item.name}</button>
+            disabled={pending} onClick={() => selectFolder(item)}><FolderIcon name={item.icon} />{item.name}</button>
           <button className="icon-button" type="button" disabled={pending || index === 0}
             aria-label={`Đưa ${item.name} lên`} onClick={() => move(index, -1)}><ArrowUp size={16} /></button>
           <button className="icon-button" type="button" disabled={pending || index === folders.length - 1}
@@ -67,10 +75,14 @@ export function FolderManager({ folders, conversations, onClose, onChange, onAut
               if (window.confirm(`Xóa thư mục “${item.name}”? Các hội thoại trong thư mục vẫn được giữ.`))
                 void save(() => deleteFolder(item.id), () => { if (editing === item.id) selectFolder() })
             }}><Trash2 size={16} /></button>
+          <small className="folder-totals">{item.conversation_ids.length} hội thoại · {unread.get(item.id) ?? 0} chưa đọc</small>
         </li>)}
       </ul>
       <form className="organization-form" onSubmit={submit}>
         <label>Tên thư mục<input maxLength={100} required value={name} onChange={event => setName(event.target.value)} /></label>
+        <label>Biểu tượng<select value={icon} onChange={event => setIcon(event.target.value as FolderIconName)}>
+          {Object.entries(folderIconLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
         <div className="organization-actions">
           {folder && <button className="secondary-button" type="button" disabled={pending} onClick={() => selectFolder()}>Thư mục mới</button>}
           <button className="primary-button" disabled={pending || !name.trim()}>{folder ? 'Đổi tên' : 'Tạo thư mục'}</button>
@@ -78,11 +90,30 @@ export function FolderManager({ folders, conversations, onClose, onChange, onAut
       </form>
       {folder && <>
         <label>Tìm hội thoại để phân loại<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+        <div className="organization-actions">
+          <button type="button" className="secondary-button" aria-pressed={onlyLinked}
+            onClick={() => setOnlyLinked(value => !value)}>Đang trong thư mục</button>
+          {changes ? <>
+            <button type="button" className="secondary-button" disabled={pending} onClick={() => setChanges(null)}>Hủy chọn</button>
+            <button type="button" className="primary-button" disabled={pending || !changes.size} onClick={() => {
+              const items = [...changes]
+              void save(() => updateFolderMemberships(folder.id, items.filter(([, value]) => value).map(([id]) => id),
+                items.filter(([, value]) => !value).map(([id]) => id)), () => setChanges(null))
+            }}>Lưu thay đổi ({changes.size})</button>
+          </> : <button type="button" className="secondary-button" onClick={() => setChanges(new Map())}>Chọn nhiều</button>}
+        </div>
         <ul className="organization-list folder-conversations">
-          {conversations.filter(item => item.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
+          {conversations.filter(item => (!onlyLinked || linked.has(item.id)) && item.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
             .map(item => <li key={item.id}>
-              <label><input type="checkbox" checked={linked.has(item.id)} disabled={pending}
-                onChange={event => { const checked = event.target.checked; void save(() => linkFolder(folder.id, item.id, checked)) }} />{item.name}</label>
+              <label><input type="checkbox" checked={changes?.get(item.id) ?? linked.has(item.id)} disabled={pending}
+                onChange={event => {
+                  const checked = event.target.checked
+                  if (!changes) { void save(() => linkFolder(folder.id, item.id, checked)); return }
+                  const next = new Map(changes)
+                  if (checked === linked.has(item.id)) next.delete(item.id)
+                  else next.set(item.id, checked)
+                  setChanges(next)
+                }} />{item.name}</label>
             </li>)}
         </ul>
       </>}

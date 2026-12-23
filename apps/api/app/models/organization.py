@@ -40,6 +40,7 @@ class PersonalFolder(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'))
     name: Mapped[str] = mapped_column(String(100))
     position: Mapped[int]
+    icon: Mapped[str] = mapped_column(String(16), default='folder', server_default='folder')
 
 
 class PersonalFolderConversation(Base):

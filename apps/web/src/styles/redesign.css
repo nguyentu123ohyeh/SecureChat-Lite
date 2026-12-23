@@ -81,7 +81,7 @@
 }
 .workspace {
   --app-header-height: 50px;
-  --directory-width: var(--sidebar-width, 292px);
+  --directory-width: var(--sidebar-width, 324px);
   --details-width: 286px;
   grid-template-columns: var(--directory-width) 0 minmax(0, 1fr);
   font-size: 14px;
@@ -290,7 +290,7 @@
   }
 }
 @media (min-width: 681px) and (max-width: 1023px) {
-  .workspace { --directory-width: min(var(--sidebar-width, 292px), 36vw); }
+  .workspace { --directory-width: min(var(--sidebar-width, 324px), 36vw); }
   :root .workspace:has(.chat-info[open]) { --directory-width: max(210px, 33vw); --details-width: max(190px, 27vw); }
   .directory-footer-brand { gap: 0; }
 }

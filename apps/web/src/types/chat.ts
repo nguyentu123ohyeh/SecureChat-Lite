@@ -18,7 +18,7 @@ export interface Conversation {
   unreadMention?: string | null
   memberCount?: number
   membershipId?: string
-  lastMessage?: { text: string; sentAt: string }
+  lastMessage?: { id?: string; text: string; sentAt: string }
   messages?: readonly ChatMessage[]
 }
 

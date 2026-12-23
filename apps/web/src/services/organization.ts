@@ -1,9 +1,12 @@
 import { request } from './auth'
 
+export type FolderIconName = 'folder' | 'star' | 'briefcase' | 'people' | 'bookmark'
+
 export interface Folder {
   id: string
   name: string
   position: number
+  icon?: FolderIconName
   conversation_ids: string[]
 }
 
@@ -39,12 +42,15 @@ async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const getOrganization = (signal?: AbortSignal) => read<Organization>('organization', signal)
-export const createFolder = (name: string) => write('folders', 'POST', { name })
-export const renameFolder = (id: string, name: string) => write(`folders/${id}`, 'PATCH', { name })
+export const createFolder = (name: string, icon?: FolderIconName, conversationIds?: string[]) =>
+  write('folders', 'POST', { name, icon, conversation_ids: conversationIds })
+export const renameFolder = (id: string, name: string, icon?: FolderIconName) => write(`folders/${id}`, 'PATCH', { name, icon })
 export const deleteFolder = (id: string) => write(`folders/${id}`, 'DELETE')
 export const orderFolders = (ids: string[]) => write('folders/order', 'PUT', { ids })
 export const linkFolder = (id: string, conversation: string, linked: boolean) =>
   write(`folders/${id}/conversations/${conversation}`, linked ? 'PUT' : 'DELETE')
+export const updateFolderMemberships = (id: string, add: string[], remove: string[]) =>
+  write(`folders/${id}/memberships`, 'PATCH', { add, remove })
 
 const adminPath = 'admin/departments'
 export const getDepartments = (signal?: AbortSignal) => read<Department[]>(adminPath, signal)
