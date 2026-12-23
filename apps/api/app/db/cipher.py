@@ -1,0 +1,60 @@
+"""Private database connections using the SQLCipher DB-API driver."""
+
+import os
+from pathlib import Path
+import sqlite3
+import stat
+
+from app.core.config import Settings
+
+
+def cipher_driver():
+    try:
+        from sqlcipher3 import dbapi2
+    except ImportError:
+        raise ValueError("SQLCipher driver is unavailable") from None
+    return dbapi2
+
+
+def read_sqlite_key(path: Path) -> bytes:
+    with path.open("rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or (os.name != "nt" and info.st_mode & 0o077):
+            raise ValueError("SQLCipher key must be a private regular file")
+        key = stream.read(33)
+    if len(key) != 32:
+        raise ValueError("SQLCipher requires a 32-byte key")
+    return key
+
+
+def apply_key(connection, key: bytes) -> None:
+    connection.execute(f"""PRAGMA key = "x'{key.hex()}'" """)
+    if not connection.execute("PRAGMA cipher_version").fetchone():
+        raise ValueError("SQLCipher encryption is unavailable")
+    connection.execute("PRAGMA cipher_log_level=NONE")
+    connection.execute("PRAGMA cipher_memory_security=ON")
+    connection.execute("PRAGMA temp_store=MEMORY")
+    connection.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()
+
+
+def open_sqlite(path: Path, settings: Settings | None = None, *, mode: str = "ro", key: bytes | None = None):
+    uri = path.resolve().as_uri() + f"?mode={mode}"
+    if settings is None or settings.sqlite_encryption == "legacy":
+        if key is not None:
+            raise ValueError("Cannot use a SQLite key without SQLCipher")
+        return sqlite3.connect(uri, uri=True)
+    driver = cipher_driver()
+    key = read_sqlite_key(settings.sqlite_key_file) if key is None else key
+    try:
+        connection = driver.connect(uri, uri=True, check_same_thread=False)
+    except driver.Error:
+        raise ValueError("Could not open SQLCipher database") from None
+    try:
+        apply_key(connection, key)
+        return connection
+    except driver.Error:
+        connection.close()
+        raise ValueError("SQLCipher key or database is invalid") from None
+    except BaseException:
+        connection.close()
+        raise

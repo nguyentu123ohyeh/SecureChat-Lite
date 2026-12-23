@@ -29,9 +29,26 @@ async function login(page, account) {
 }
 
 async function options(page) {
+  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: opening options')
   if (fixture.browser !== 'webkit') await page.bringToFront()
-  await activate(page.getByRole('button', { name: 'Ứng dụng và thông báo' }))
-  const dialog = page.locator('dialog').filter({ has: page.locator('.app-options') })
+  if (fixture.browser === 'webkit') {
+    // Open the panel without relying on WebKit's Windows headless pointer dispatch.
+    const invoked = await page.evaluate(() => {
+      const opener = [...document.querySelectorAll('button[aria-label="Ứng dụng và thông báo"]')]
+        .find(item => item.getBoundingClientRect().width > 0)
+      opener?.click()
+      return Boolean(opener)
+    })
+    assert.equal(invoked, true)
+  } else {
+    await activate(page.getByRole('button', { name: 'Ứng dụng và thông báo', exact: true }))
+  }
+  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: activated options')
+  const dialog = page.locator('dialog:has(.app-options)')
+  if (fixture.browser === 'webkit') {
+    await page.waitForFunction(() => document.querySelector('dialog[open] .app-options'), null, { timeout: 12000 })
+    console.log('WebKit MLS fixture: application options visible')
+  }
   try {
     await dialog.waitFor({ timeout: 10000 })
   } catch (error) {
@@ -44,11 +61,14 @@ async function options(page) {
     throw error
   }
   await activate(dialog.locator('summary').filter({ hasText: 'Thiết bị mã hóa' }))
+  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: expanded encryption devices')
   return dialog
 }
 
 async function enroll(page, dialog) {
+  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: submitting enrollment')
   await activate(dialog.getByRole('button', { name: 'Đăng ký thiết bị này' }))
+  if (fixture.browser === 'webkit') console.log('WebKit MLS fixture: enrollment button activated')
   await dialog.getByText('Đã đăng ký khóa công khai của thiết bị.', { exact: true }).waitFor({ timeout: 12000 })
 }
 

@@ -21,8 +21,8 @@ def published_objects(storage):
                 yield key, blob
 
 
-def inventory(database: Path, uploads: Path) -> dict[str, int]:
-    expected = attachment_keys(database)
+def inventory(database: Path, uploads: Path, settings: Settings | None = None) -> dict[str, int]:
+    expected = attachment_keys(database, settings)
     storage = LocalStorageProvider(uploads, create=False)
     observed = dict(published_objects(storage))
     pending = {key for key, _ in storage.pending_objects()}
@@ -50,12 +50,12 @@ def recover_pending(storage: LocalStorageProvider, expected: set[str]) -> dict[s
 
 
 def recover_database(database: Path, uploads: Path, identity: str, *, quarantine_legacy: bool = False,
-                     minimum_age_hours: int = 168) -> dict[str, int]:
+                     minimum_age_hours: int = 168, settings: Settings | None = None) -> dict[str, int]:
     if minimum_age_hours < 168:
         raise ValueError('Legacy quarantine requires a minimum age of seven days')
     storage = LocalStorageProvider(uploads, create=False)
     with storage_lease(storage.root, identity):
-        expected = attachment_keys(database)
+        expected = attachment_keys(database, settings)
         result = recover_pending(storage, expected)
         result['quarantined_legacy'] = 0
         if quarantine_legacy:
@@ -64,7 +64,7 @@ def recover_database(database: Path, uploads: Path, identity: str, *, quarantine
                 if key not in expected and path.stat().st_mtime <= threshold:
                     storage.quarantine_path(path)
                     result['quarantined_legacy'] += 1
-        return result | inventory(database, uploads)
+        return result | inventory(database, uploads, settings)
 
 
 def main() -> int:
@@ -84,9 +84,10 @@ def main() -> int:
         database = Path(endpoint.database)
         if args.recover:
             result = recover_database(database, settings.upload_directory, storage_identity(endpoint),
-                                      quarantine_legacy=args.quarantine_legacy, minimum_age_hours=args.minimum_age_hours)
+                                      quarantine_legacy=args.quarantine_legacy, minimum_age_hours=args.minimum_age_hours,
+                                      settings=settings)
         else:
-            result = inventory(database, settings.upload_directory)
+            result = inventory(database, settings.upload_directory, settings)
         print(json.dumps(result))
     except StorageBusy:
         print('Upload tree is in use. Stop the matching backend before recovery.', file=sys.stderr)

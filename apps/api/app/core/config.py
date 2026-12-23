@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "production"] = "development"
     sqlite_path: Path = Path("data/securechat.sqlite3")
+    sqlite_encryption: Literal["legacy", "sqlcipher"] = "legacy"
+    sqlite_key_file: Path | None = Field(default=None, repr=False)
     uploads_path: Path = Path("data/uploads")
     data_key_file: Path | None = None
     backup_key_file: Path | None = None
@@ -47,6 +49,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_environment(self) -> "Settings":
+        if self.sqlite_encryption == "sqlcipher":
+            endpoint = self.database_endpoint
+            if (
+                endpoint.drivername not in ("sqlite", "sqlite+pysqlite")
+                or not endpoint.database or endpoint.database == ":memory:"
+                or endpoint.query or self.sqlite_key_file is None
+            ):
+                raise ValueError("SQLCipher requires a private key and a file-backed SQLite database")
+        elif self.sqlite_key_file is not None:
+            raise ValueError("A SQLite key requires SQLCipher mode")
         if self.environment == 'production' and (self.e2ee_device_enrollment or self.e2ee_ciphertext_relay):
             raise ValueError('Experimental encryption endpoints are limited to the lab')
         if self.e2ee_ciphertext_relay and not self.e2ee_device_enrollment:
@@ -56,11 +68,13 @@ class Settings(BaseSettings):
         ):
             raise ValueError('Required attachment scanning needs an absolute ClamAV socket path')
         data_directory = self.upload_directory.resolve()
-        for key_file in (self.data_key_file, self.backup_key_file, self.push_key_file):
+        for key_file in (self.data_key_file, self.backup_key_file, self.push_key_file, self.sqlite_key_file):
             if key_file is not None and (
                 not key_file.is_absolute() or key_file.resolve().is_relative_to(data_directory)
             ):
                 raise ValueError('Key files must use absolute paths outside the upload tree')
+        if self.sqlite_key_file is not None and self.sqlite_key_file.resolve() == Path(self.database_endpoint.database).resolve():
+            raise ValueError("SQLite key and database must be separate files")
         production = self.environment == "production"
         for origin in self.web_origins:
             parts = urlsplit(origin)

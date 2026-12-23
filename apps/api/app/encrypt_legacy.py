@@ -18,6 +18,8 @@ SEALED_PREFIX = re.compile(re.escape(MESSAGE_VERSION) + r':[a-f0-9]{32}:')
 
 
 def migrate_legacy(settings: Settings, destination: Path) -> dict[str, int]:
+    if settings.sqlite_encryption != "legacy":
+        raise ValueError("Convert legacy rows before exporting to SQLCipher")
     url = settings.database_endpoint
     if url.get_backend_name() != 'sqlite' or not url.database or url.query or url.database == ':memory:':
         raise ValueError('Legacy migration requires a file-backed SQLite DB')
